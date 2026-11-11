@@ -1,8 +1,1521 @@
-<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Case10 · 静态学习对照</title>
-<style>body{margin:32px;background:#f8fafc;color:#172033;font:16px/1.7 system-ui}h1{font-size:28px}aside{padding:16px;background:#fff7df;border-left:4px solid #b7791f}section{display:grid;grid-template-columns:1fr 1fr;gap:20px}article{background:white;border:1px solid #dbe3ed;border-radius:12px;padding:16px}img{width:100%;min-width:540px}.viewport{overflow:auto}a{color:#1d4ed8}@media(max-width:900px){section{grid-template-columns:1fr}}</style>
-<h1>Case10：数据流与 SQL 转换结果</h1><aside>局部教学示意，不是最新 develop 的完整执行快照。节点 ID 和顶层连接来自分享对话；没有原始 48 节点 DAG、77 节点 SQL 对象图或最终 SQL。没有运行 explain、构建或测试。</aside>
-<p>左边看“输入如何被使用”，右边看“每个数据流节点转换结果的概念”。右边的连线仍沿用左图，<strong>不是 SqlDataSet 的父对象引用</strong>。两图同位置便于对照，不能据此推断 SQL 节点一一对应。</p>
-<section><article><h2>数据流局部</h2><div class="viewport"><img src="dataflow-top-level.svg" alt="case10 顶层历史数据流局部示意"></div></article><article><h2>转换结果投影</h2><div class="viewport"><img src="dataset-projection.svg" alt="沿用数据流布局的 SqlDataSet 概念投影"></div></article></section>
-<h2>真实 SQL 对象应该怎样读？</h2><p>对象引用方向与上图相反：下游 SELECT → FROM / JOIN 输入。CTE 表名引用与直接对象引用必须分开。</p><article><img style="max-width:1000px" src="sql-reference-concept.svg" alt="SQL 对象引用与 CTE 名称引用概念示意"></article>
-<p><a href="sql-node说明.md">来源、限制及源码阅读顺序</a> · <a href="historical-top-level.json">局部历史节点数据</a></p></html>
+<!doctype html><meta charset="utf-8"><title>case10 拓扑对照</title><style>body{font:15px Arial,"PingFang SC",sans-serif;margin:20px;background:#f8fafc;color:#0f172a}h1{font-size:24px}.pair{display:flex;gap:12px}.pane{width:50%;height:73vh;overflow:auto;border:1px solid #cbd5e1;background:white}.pane svg{width:1050px;height:auto}#detail{white-space:pre-wrap;max-height:170px;overflow:auto;padding:12px;background:#e2e8f0}.selected rect{stroke:#e11d48!important;stroke-width:4!important}button{padding:7px 14px;margin-right:8px}</style><h1>case10：Dataflow DAG ↔ SqlDataSet</h1><p>48 个数据流节点，4 个 CTE。按拓扑层级分层平铺；两图同一层、同一位置、同一 ID 表示同一步转换。箭头统一为输入 → 使用者。</p><p>右图按数据流节点归纳返回的 SqlDataSet 与 SQL 引用：不是 Python 对象指针图，也不是最终优化后的 SQL AST。共享 CTE 的定义与读取合画在紫色框内，重复消费时可能复制 SQL 引用节点。SqlDataSet 内部也可能包含多个 SQL 节点。</p><button onclick="zoom(1.2)">放大</button><button onclick="zoom(1/1.2)">缩小</button><a href="case10.sql">最终 PostgreSQL SQL</a><p>点击框查看 InstanceSet 列与完整节点类型；左右滚动同步。</p><p><a href="sql-node-comparison.html">查看实际 SqlPlanNode 对象引用图（含 FROM、JOIN、CTE 定义与名称引用）</a></p><div class="pair"><div class="pane"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2906 2825" width="2906" height="2825"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0 0 L0 6 L7 3 Z" fill="#64748b"/></marker></defs><rect width="100%" height="100%" fill="white"/><style>text{font-family:Arial,"PingFang SC",sans-serif}.node{cursor:pointer}.node:hover rect{stroke:#e11d48;stroke-width:3}</style><text x="28" y="40" font-size="27" font-weight="bold">Dataflow DAG（数据流优化后）</text><text x="28" y="72" font-size="17" fill="#475569">48 个节点 · 54 条依赖边 · 15 个拓扑层 · 紫色为 CTE · 箭头：输入 → 使用者</text><text x="28" y="101" font-size="15" fill="#475569">L0 为来源；L(n) = 最深直接上游层级 + 1。跨层线只穿过空白通道，不代表额外节点。</text><rect x="12" y="125" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="152" font-size="18" font-weight="bold" fill="#475569">L0</text><text x="22" y="174" font-size="12" fill="#64748b">3 节点</text><rect x="12" y="305" width="2882" height="170" rx="8" fill="#f8fafc"/><text x="22" y="332" font-size="18" font-weight="bold" fill="#475569">L1</text><text x="22" y="354" font-size="12" fill="#64748b">3 节点</text><rect x="12" y="485" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="512" font-size="18" font-weight="bold" fill="#475569">L2</text><text x="22" y="534" font-size="12" fill="#64748b">8 节点</text><rect x="12" y="665" width="2882" height="170" rx="8" fill="#f8fafc"/><text x="22" y="692" font-size="18" font-weight="bold" fill="#475569">L3</text><text x="22" y="714" font-size="12" fill="#64748b">5 节点</text><rect x="12" y="845" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="872" font-size="18" font-weight="bold" fill="#475569">L4</text><text x="22" y="894" font-size="12" fill="#64748b">5 节点</text><rect x="12" y="1025" width="2882" height="170" rx="8" fill="#f8fafc"/><text x="22" y="1052" font-size="18" font-weight="bold" fill="#475569">L5</text><text x="22" y="1074" font-size="12" fill="#64748b">4 节点</text><rect x="12" y="1205" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="1232" font-size="18" font-weight="bold" fill="#475569">L6</text><text x="22" y="1254" font-size="12" fill="#64748b">4 节点</text><rect x="12" y="1385" width="2882" height="170" rx="8" fill="#f8fafc"/><text x="22" y="1412" font-size="18" font-weight="bold" fill="#475569">L7</text><text x="22" y="1434" font-size="12" fill="#64748b">4 节点</text><rect x="12" y="1565" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="1592" font-size="18" font-weight="bold" fill="#475569">L8</text><text x="22" y="1614" font-size="12" fill="#64748b">3 节点</text><rect x="12" y="1745" width="2882" height="170" rx="8" fill="#f8fafc"/><text x="22" y="1772" font-size="18" font-weight="bold" fill="#475569">L9</text><text x="22" y="1794" font-size="12" fill="#64748b">2 节点</text><rect x="12" y="1925" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="1952" font-size="18" font-weight="bold" fill="#475569">L10</text><text x="22" y="1974" font-size="12" fill="#64748b">2 节点</text><rect x="12" y="2105" width="2882" height="170" rx="8" fill="#f8fafc"/><text x="22" y="2132" font-size="18" font-weight="bold" fill="#475569">L11</text><text x="22" y="2154" font-size="12" fill="#64748b">2 节点</text><rect x="12" y="2285" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="2312" font-size="18" font-weight="bold" fill="#475569">L12</text><text x="22" y="2334" font-size="12" fill="#64748b">1 节点</text><rect x="12" y="2465" width="2882" height="170" rx="8" fill="#f8fafc"/><text x="22" y="2492" font-size="18" font-weight="bold" fill="#475569">L13</text><text x="22" y="2514" font-size="12" fill="#64748b">1 节点</text><rect x="12" y="2645" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="2672" font-size="18" font-weight="bold" fill="#475569">L14</text><text x="22" y="2694" font-size="12" fill="#64748b">1 节点</text><path d="M1115.0,253.0 L1115.0,325.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1115.0,433.0 L245.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,253.0 L1463.0,325.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,433.0 L593.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M245.0,613.0 L767.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M593.0,613.0 L767.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M767.0,793.0 L767.0,865.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M767.0,973.0 L909.0,1045.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M909.0,1153.0 L909.0,1225.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M909.0,1333.0 L909.0,1405.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M909.0,1513.0 L1051.0,1585.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,433.0 L1637.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1637.0,613.0 L1463.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,793.0 L1463.0,865.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,973.0 L1605.0,1045.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1605.0,1153.0 L1605.0,1225.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1605.0,1333.0 L1605.0,1405.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1051.0,1693.0 L1225.0,1765.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1605.0,1513.0 L1257.0,1639.0 L1225.0,1765.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1225.0,1873.0 L1225.0,1945.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1225.0,2053.0 L1193.0,2125.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1115.0,433.0 L941.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,433.0 L1289.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M941.0,613.0 L1115.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1289.0,613.0 L1115.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1115.0,793.0 L1115.0,865.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1115.0,973.0 L1257.0,1045.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1257.0,1153.0 L1257.0,1225.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1257.0,1333.0 L1257.0,1405.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1257.0,1513.0 L1463.0,1585.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1115.0,433.0 L1985.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,433.0 L2333.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1985.0,613.0 L1811.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M2333.0,613.0 L1811.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1811.0,793.0 L1811.0,865.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1811.0,973.0 L1953.0,1045.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1953.0,1153.0 L1953.0,1225.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1953.0,1333.0 L1953.0,1405.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1811.0,253.0 L1811.0,325.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1811.0,433.0 L2681.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M2681.0,613.0 L2159.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M2159.0,793.0 L2159.0,865.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1953.0,1513.0 L1875.0,1585.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M2159.0,973.0 L2159.0,1099.0 L2159.0,1279.0 L2159.0,1459.0 L1875.0,1585.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1875.0,1693.0 L1701.0,1765.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1701.0,1873.0 L1701.0,1945.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1701.0,2053.0 L1733.0,2125.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1193.0,2233.0 L1463.0,2305.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1225.0,2053.0 L1399.0,2179.0 L1463.0,2305.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,1693.0 L1431.0,1819.0 L1431.0,1999.0 L1463.0,2179.0 L1463.0,2305.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1605.0,1513.0 L1669.0,1639.0 L1495.0,1819.0 L1495.0,1999.0 L1527.0,2179.0 L1463.0,2305.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1733.0,2233.0 L1463.0,2305.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,2413.0 L1463.0,2485.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,2593.0 L1463.0,2665.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><g class="node" data-node="rss_10001"><title>rss_10001 | ReadSqlSourceNode
+Read From SemanticModelDataSet(&#x27;order_detail&#x27;)
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="960.0" y="145.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="970.0" y="167.0" font-size="16" fill="#2563eb" font-weight="bold">rss_10001</text><text x="970.0" y="190.0" font-size="12" fill="#1e293b" font-weight="normal">读取来源</text><text x="970.0" y="213.0" font-size="12" fill="#1e293b" font-weight="normal">order_detail</text><text x="970.0" y="236.0" font-size="12" fill="#1e293b" font-weight="normal">ReadSqlSourceNode</text></g><g class="node" data-node="sma_10001"><title>sma_10001 | MetricTimeDimensionTransformNode
+Metric Time Dimension &#x27;ordered_on&#x27;
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="960.0" y="325.0" width="310" height="108" rx="9" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.5"/><text x="970.0" y="347.0" font-size="16" fill="#7c3aed" font-weight="bold">sma_10001</text><text x="970.0" y="370.0" font-size="12" fill="#1e293b" font-weight="normal">转换 metric_time</text><text x="970.0" y="393.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="970.0" y="416.0" font-size="12" fill="#1e293b" font-weight="normal">共享节点 · 将生成 CTE</text></g><g class="node" data-node="ctr_0"><title>ctr_0 | ConstrainTimeRangeNode
+Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="90.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="100.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">ctr_0</text><text x="100.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">限制日期范围</text><text x="100.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="100.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">ConstrainTimeRangeNode</text></g><g class="node" data-node="rss_10004"><title>rss_10004 | ReadSqlSourceNode
+Read From SemanticModelDataSet(&#x27;user&#x27;)
+InstanceSet:
+__user_signups
+region
+vip_flag
+user__region
+user__vip_flag
+registered_on__day
+registered_on__week
+registered_on__month
+registered_on__quarter
+registered_on__year
+registered_on__extract_year
+registered_on__extract_quarter
+registered_on__extract_month
+registered_on__extract_day
+registered_on__extract_dow
+registered_on__extract_doy
+user__registered_on__day
+user__registered_on__week
+user__registered_on__month
+user__registered_on__quarter
+user__registered_on__year
+user__registered_on__extract_year
+user__registered_on__extract_quarter
+user__registered_on__extract_month
+user__registered_on__extract_day
+user__registered_on__extract_dow
+user__registered_on__extract_doy
+user</title><rect x="1308.0" y="145.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1318.0" y="167.0" font-size="16" fill="#2563eb" font-weight="bold">rss_10004</text><text x="1318.0" y="190.0" font-size="12" fill="#1e293b" font-weight="normal">读取来源</text><text x="1318.0" y="213.0" font-size="12" fill="#1e293b" font-weight="normal">user</text><text x="1318.0" y="236.0" font-size="12" fill="#1e293b" font-weight="normal">ReadSqlSourceNode</text></g><g class="node" data-node="sma_10002"><title>sma_10002 | MetricTimeDimensionTransformNode
+Metric Time Dimension &#x27;registered_on&#x27;
+InstanceSet:
+__user_signups
+region
+vip_flag
+user__region
+user__vip_flag
+registered_on__day
+registered_on__week
+registered_on__month
+registered_on__quarter
+registered_on__year
+registered_on__extract_year
+registered_on__extract_quarter
+registered_on__extract_month
+registered_on__extract_day
+registered_on__extract_dow
+registered_on__extract_doy
+user__registered_on__day
+user__registered_on__week
+user__registered_on__month
+user__registered_on__quarter
+user__registered_on__year
+user__registered_on__extract_year
+user__registered_on__extract_quarter
+user__registered_on__extract_month
+user__registered_on__extract_day
+user__registered_on__extract_dow
+user__registered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+user</title><rect x="1308.0" y="325.0" width="310" height="108" rx="9" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.5"/><text x="1318.0" y="347.0" font-size="16" fill="#7c3aed" font-weight="bold">sma_10002</text><text x="1318.0" y="370.0" font-size="12" fill="#1e293b" font-weight="normal">转换 metric_time</text><text x="1318.0" y="393.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1318.0" y="416.0" font-size="12" fill="#1e293b" font-weight="normal">共享节点 · 将生成 CTE</text></g><g class="node" data-node="pfe_0"><title>pfe_0 | SelectorNode
+Select: [&#x27;region&#x27;, &#x27;vip_flag&#x27;, &#x27;user&#x27;]
+InstanceSet:
+region
+vip_flag
+user</title><rect x="438.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="448.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">pfe_0</text><text x="448.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">选择所需列</text><text x="448.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="448.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">SelectorNode</text></g><g class="node" data-node="jso_0"><title>jso_0 | JoinOnEntitiesNode
+Join Standard Outputs
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+user__region
+user__vip_flag
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="612.0" y="685.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="622.0" y="707.0" font-size="16" fill="#2563eb" font-weight="bold">jso_0</text><text x="622.0" y="730.0" font-size="12" fill="#1e293b" font-weight="normal">关联用户维度</text><text x="622.0" y="753.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="622.0" y="776.0" font-size="12" fill="#1e293b" font-weight="normal">JoinOnEntitiesNode</text></g><g class="node" data-node="pfe_1"><title>pfe_1 | SelectorNode
+Select: [&#x27;__order_lines&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="612.0" y="865.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="622.0" y="887.0" font-size="16" fill="#2563eb" font-weight="bold">pfe_1</text><text x="622.0" y="910.0" font-size="12" fill="#1e293b" font-weight="normal">选择所需列</text><text x="622.0" y="933.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="622.0" y="956.0" font-size="12" fill="#1e293b" font-weight="normal">SelectorNode</text></g><g class="node" data-node="wcc_0"><title>wcc_0 | WhereFilterNode
+Filter Output with WHERE
+InstanceSet:
+__order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="754.0" y="1045.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="764.0" y="1067.0" font-size="16" fill="#2563eb" font-weight="bold">wcc_0</text><text x="764.0" y="1090.0" font-size="12" fill="#1e293b" font-weight="normal">地区 / VIP 过滤</text><text x="764.0" y="1113.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="764.0" y="1136.0" font-size="12" fill="#1e293b" font-weight="normal">WhereFilterNode</text></g><g class="node" data-node="pfe_2"><title>pfe_2 | SelectorNode
+Select: [&#x27;__order_lines&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="754.0" y="1225.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="764.0" y="1247.0" font-size="16" fill="#2563eb" font-weight="bold">pfe_2</text><text x="764.0" y="1270.0" font-size="12" fill="#1e293b" font-weight="normal">选择所需列</text><text x="764.0" y="1293.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="764.0" y="1316.0" font-size="12" fill="#1e293b" font-weight="normal">SelectorNode</text></g><g class="node" data-node="am_0"><title>am_0 | AggregateSimpleMetricInputsNode
+Aggregate Inputs for Simple Metrics
+InstanceSet:
+__order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="754.0" y="1405.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="764.0" y="1427.0" font-size="16" fill="#2563eb" font-weight="bold">am_0</text><text x="764.0" y="1450.0" font-size="12" fill="#1e293b" font-weight="normal">聚合指标输入</text><text x="764.0" y="1473.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="764.0" y="1496.0" font-size="12" fill="#1e293b" font-weight="normal">AggregateSimpleMetricInputsNode</text></g><g class="node" data-node="cm_7"><title>cm_7 | ComputeMetricsNode
+Compute Metrics via Expressions
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+order_lines</title><rect x="896.0" y="1585.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="906.0" y="1607.0" font-size="16" fill="#2563eb" font-weight="bold">cm_7</text><text x="906.0" y="1630.0" font-size="12" fill="#1e293b" font-weight="normal">计算指标</text><text x="906.0" y="1653.0" font-size="12" fill="#1e293b" font-weight="normal">order_lines</text><text x="906.0" y="1676.0" font-size="12" fill="#1e293b" font-weight="normal">ComputeMetricsNode</text></g><g class="node" data-node="ctr_1"><title>ctr_1 | ConstrainTimeRangeNode
+Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]
+InstanceSet:
+__user_signups
+region
+vip_flag
+user__region
+user__vip_flag
+registered_on__day
+registered_on__week
+registered_on__month
+registered_on__quarter
+registered_on__year
+registered_on__extract_year
+registered_on__extract_quarter
+registered_on__extract_month
+registered_on__extract_day
+registered_on__extract_dow
+registered_on__extract_doy
+user__registered_on__day
+user__registered_on__week
+user__registered_on__month
+user__registered_on__quarter
+user__registered_on__year
+user__registered_on__extract_year
+user__registered_on__extract_quarter
+user__registered_on__extract_month
+user__registered_on__extract_day
+user__registered_on__extract_dow
+user__registered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+user</title><rect x="1482.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1492.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">ctr_1</text><text x="1492.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">限制日期范围</text><text x="1492.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1492.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">ConstrainTimeRangeNode</text></g><g class="node" data-node="pfe_3"><title>pfe_3 | SelectorNode
+Select: [&#x27;__user_signups&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__user_signups
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1308.0" y="685.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1318.0" y="707.0" font-size="16" fill="#2563eb" font-weight="bold">pfe_3</text><text x="1318.0" y="730.0" font-size="12" fill="#1e293b" font-weight="normal">选择所需列</text><text x="1318.0" y="753.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1318.0" y="776.0" font-size="12" fill="#1e293b" font-weight="normal">SelectorNode</text></g><g class="node" data-node="wcc_1"><title>wcc_1 | WhereFilterNode
+Filter Output with WHERE
+InstanceSet:
+__user_signups
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1308.0" y="865.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1318.0" y="887.0" font-size="16" fill="#2563eb" font-weight="bold">wcc_1</text><text x="1318.0" y="910.0" font-size="12" fill="#1e293b" font-weight="normal">地区 / VIP 过滤</text><text x="1318.0" y="933.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1318.0" y="956.0" font-size="12" fill="#1e293b" font-weight="normal">WhereFilterNode</text></g><g class="node" data-node="pfe_4"><title>pfe_4 | SelectorNode
+Select: [&#x27;__user_signups&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__user_signups
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1450.0" y="1045.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1460.0" y="1067.0" font-size="16" fill="#2563eb" font-weight="bold">pfe_4</text><text x="1460.0" y="1090.0" font-size="12" fill="#1e293b" font-weight="normal">选择所需列</text><text x="1460.0" y="1113.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1460.0" y="1136.0" font-size="12" fill="#1e293b" font-weight="normal">SelectorNode</text></g><g class="node" data-node="am_1"><title>am_1 | AggregateSimpleMetricInputsNode
+Aggregate Inputs for Simple Metrics
+InstanceSet:
+__user_signups
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1450.0" y="1225.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1460.0" y="1247.0" font-size="16" fill="#2563eb" font-weight="bold">am_1</text><text x="1460.0" y="1270.0" font-size="12" fill="#1e293b" font-weight="normal">聚合指标输入</text><text x="1460.0" y="1293.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1460.0" y="1316.0" font-size="12" fill="#1e293b" font-weight="normal">AggregateSimpleMetricInputsNode</text></g><g class="node" data-node="cm_8"><title>cm_8 | ComputeMetricsNode
+Compute Metrics via Expressions
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+user_signups</title><rect x="1450.0" y="1405.0" width="310" height="108" rx="9" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.5"/><text x="1460.0" y="1427.0" font-size="16" fill="#7c3aed" font-weight="bold">cm_8</text><text x="1460.0" y="1450.0" font-size="12" fill="#1e293b" font-weight="normal">计算指标</text><text x="1460.0" y="1473.0" font-size="12" fill="#1e293b" font-weight="normal">user_signups</text><text x="1460.0" y="1496.0" font-size="12" fill="#1e293b" font-weight="normal">共享节点 · 将生成 CTE</text></g><g class="node" data-node="cao_2"><title>cao_2 | CombineAggregatedOutputsNode
+Combine Aggregated Outputs
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+order_lines
+user_signups</title><rect x="1070.0" y="1765.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1080.0" y="1787.0" font-size="16" fill="#2563eb" font-weight="bold">cao_2</text><text x="1080.0" y="1810.0" font-size="12" fill="#1e293b" font-weight="normal">合并聚合结果</text><text x="1080.0" y="1833.0" font-size="12" fill="#1e293b" font-weight="normal">订单明细数 + 注册数</text><text x="1080.0" y="1856.0" font-size="12" fill="#1e293b" font-weight="normal">CombineAggregatedOutputsNode</text></g><g class="node" data-node="cm_9"><title>cm_9 | ComputeMetricsNode
+Compute Metrics via Expressions
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+orders_per_signup</title><rect x="1070.0" y="1945.0" width="310" height="108" rx="9" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.5"/><text x="1080.0" y="1967.0" font-size="16" fill="#7c3aed" font-weight="bold">cm_9</text><text x="1080.0" y="1990.0" font-size="12" fill="#1e293b" font-weight="normal">计算指标</text><text x="1080.0" y="2013.0" font-size="12" fill="#1e293b" font-weight="normal">orders_per_signup</text><text x="1080.0" y="2036.0" font-size="12" fill="#1e293b" font-weight="normal">共享节点 · 将生成 CTE</text></g><g class="node" data-node="cm_10"><title>cm_10 | ComputeMetricsNode
+Compute Metrics via Expressions
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+signup_index</title><rect x="1038.0" y="2125.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1048.0" y="2147.0" font-size="16" fill="#2563eb" font-weight="bold">cm_10</text><text x="1048.0" y="2170.0" font-size="12" fill="#1e293b" font-weight="normal">计算指标</text><text x="1048.0" y="2193.0" font-size="12" fill="#1e293b" font-weight="normal">signup_index</text><text x="1048.0" y="2216.0" font-size="12" fill="#1e293b" font-weight="normal">ComputeMetricsNode</text></g><g class="node" data-node="ctr_8"><title>ctr_8 | ConstrainTimeRangeNode
+Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="786.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="796.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">ctr_8</text><text x="796.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">限制日期范围</text><text x="796.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="796.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">ConstrainTimeRangeNode</text></g><g class="node" data-node="pfe_19"><title>pfe_19 | SelectorNode
+Select: [&#x27;region&#x27;, &#x27;vip_flag&#x27;, &#x27;user&#x27;]
+InstanceSet:
+region
+vip_flag
+user</title><rect x="1134.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1144.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">pfe_19</text><text x="1144.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">选择所需列</text><text x="1144.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1144.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">SelectorNode</text></g><g class="node" data-node="jso_5"><title>jso_5 | JoinOnEntitiesNode
+Join Standard Outputs
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+user__region
+user__vip_flag
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="960.0" y="685.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="970.0" y="707.0" font-size="16" fill="#2563eb" font-weight="bold">jso_5</text><text x="970.0" y="730.0" font-size="12" fill="#1e293b" font-weight="normal">关联用户维度</text><text x="970.0" y="753.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="970.0" y="776.0" font-size="12" fill="#1e293b" font-weight="normal">JoinOnEntitiesNode</text></g><g class="node" data-node="pfe_20"><title>pfe_20 | SelectorNode
+Select: [&#x27;__gross_revenue&#x27;, &#x27;__units_sold&#x27;, &#x27;__order_lines&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__gross_revenue
+__order_lines
+__units_sold
+user__region
+user__vip_flag
+metric_time__day</title><rect x="960.0" y="865.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="970.0" y="887.0" font-size="16" fill="#2563eb" font-weight="bold">pfe_20</text><text x="970.0" y="910.0" font-size="12" fill="#1e293b" font-weight="normal">选择所需列</text><text x="970.0" y="933.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="970.0" y="956.0" font-size="12" fill="#1e293b" font-weight="normal">SelectorNode</text></g><g class="node" data-node="wcc_7"><title>wcc_7 | WhereFilterNode
+Filter Output with WHERE
+InstanceSet:
+__gross_revenue
+__order_lines
+__units_sold
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1102.0" y="1045.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1112.0" y="1067.0" font-size="16" fill="#2563eb" font-weight="bold">wcc_7</text><text x="1112.0" y="1090.0" font-size="12" fill="#1e293b" font-weight="normal">地区 / VIP 过滤</text><text x="1112.0" y="1113.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1112.0" y="1136.0" font-size="12" fill="#1e293b" font-weight="normal">WhereFilterNode</text></g><g class="node" data-node="pfe_21"><title>pfe_21 | SelectorNode
+Select: [&#x27;__gross_revenue&#x27;, &#x27;__units_sold&#x27;, &#x27;__order_lines&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__gross_revenue
+__order_lines
+__units_sold
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1102.0" y="1225.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1112.0" y="1247.0" font-size="16" fill="#2563eb" font-weight="bold">pfe_21</text><text x="1112.0" y="1270.0" font-size="12" fill="#1e293b" font-weight="normal">选择所需列</text><text x="1112.0" y="1293.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1112.0" y="1316.0" font-size="12" fill="#1e293b" font-weight="normal">SelectorNode</text></g><g class="node" data-node="am_6"><title>am_6 | AggregateSimpleMetricInputsNode
+Aggregate Inputs for Simple Metrics
+InstanceSet:
+__gross_revenue
+__order_lines
+__units_sold
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1102.0" y="1405.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1112.0" y="1427.0" font-size="16" fill="#2563eb" font-weight="bold">am_6</text><text x="1112.0" y="1450.0" font-size="12" fill="#1e293b" font-weight="normal">聚合指标输入</text><text x="1112.0" y="1473.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1112.0" y="1496.0" font-size="12" fill="#1e293b" font-weight="normal">AggregateSimpleMetricInputsNode</text></g><g class="node" data-node="cm_15"><title>cm_15 | ComputeMetricsNode
+Compute Metrics via Expressions
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+gross_revenue
+units_sold
+order_lines</title><rect x="1308.0" y="1585.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1318.0" y="1607.0" font-size="16" fill="#2563eb" font-weight="bold">cm_15</text><text x="1318.0" y="1630.0" font-size="12" fill="#1e293b" font-weight="normal">计算指标</text><text x="1318.0" y="1653.0" font-size="12" fill="#1e293b" font-weight="normal">revenue + units + order_lines</text><text x="1318.0" y="1676.0" font-size="12" fill="#1e293b" font-weight="normal">ComputeMetricsNode</text></g><g class="node" data-node="ctr_4"><title>ctr_4 | ConstrainTimeRangeNode
+Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="1830.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1840.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">ctr_4</text><text x="1840.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">限制日期范围</text><text x="1840.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1840.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">ConstrainTimeRangeNode</text></g><g class="node" data-node="pfe_11"><title>pfe_11 | SelectorNode
+Select: [&#x27;region&#x27;, &#x27;vip_flag&#x27;, &#x27;user&#x27;]
+InstanceSet:
+region
+vip_flag
+user</title><rect x="2178.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="2188.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">pfe_11</text><text x="2188.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">选择所需列</text><text x="2188.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="2188.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">SelectorNode</text></g><g class="node" data-node="jso_3"><title>jso_3 | JoinOnEntitiesNode
+Join Standard Outputs
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+user__region
+user__vip_flag
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="1656.0" y="685.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1666.0" y="707.0" font-size="16" fill="#2563eb" font-weight="bold">jso_3</text><text x="1666.0" y="730.0" font-size="12" fill="#1e293b" font-weight="normal">关联用户维度</text><text x="1666.0" y="753.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1666.0" y="776.0" font-size="12" fill="#1e293b" font-weight="normal">JoinOnEntitiesNode</text></g><g class="node" data-node="pfe_12"><title>pfe_12 | SelectorNode
+Select: [&#x27;__calendar_order_lines&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__calendar_order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1656.0" y="865.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1666.0" y="887.0" font-size="16" fill="#2563eb" font-weight="bold">pfe_12</text><text x="1666.0" y="910.0" font-size="12" fill="#1e293b" font-weight="normal">选择所需列</text><text x="1666.0" y="933.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1666.0" y="956.0" font-size="12" fill="#1e293b" font-weight="normal">SelectorNode</text></g><g class="node" data-node="wcc_4"><title>wcc_4 | WhereFilterNode
+Filter Output with WHERE
+InstanceSet:
+__calendar_order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1798.0" y="1045.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1808.0" y="1067.0" font-size="16" fill="#2563eb" font-weight="bold">wcc_4</text><text x="1808.0" y="1090.0" font-size="12" fill="#1e293b" font-weight="normal">地区 / VIP 过滤</text><text x="1808.0" y="1113.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1808.0" y="1136.0" font-size="12" fill="#1e293b" font-weight="normal">WhereFilterNode</text></g><g class="node" data-node="pfe_13"><title>pfe_13 | SelectorNode
+Select: [&#x27;__calendar_order_lines&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__calendar_order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1798.0" y="1225.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1808.0" y="1247.0" font-size="16" fill="#2563eb" font-weight="bold">pfe_13</text><text x="1808.0" y="1270.0" font-size="12" fill="#1e293b" font-weight="normal">选择所需列</text><text x="1808.0" y="1293.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1808.0" y="1316.0" font-size="12" fill="#1e293b" font-weight="normal">SelectorNode</text></g><g class="node" data-node="am_4"><title>am_4 | AggregateSimpleMetricInputsNode
+Aggregate Inputs for Simple Metrics
+InstanceSet:
+__calendar_order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1798.0" y="1405.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1808.0" y="1427.0" font-size="16" fill="#2563eb" font-weight="bold">am_4</text><text x="1808.0" y="1450.0" font-size="12" fill="#1e293b" font-weight="normal">聚合指标输入</text><text x="1808.0" y="1473.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1808.0" y="1496.0" font-size="12" fill="#1e293b" font-weight="normal">AggregateSimpleMetricInputsNode</text></g><g class="node" data-node="rss_10000"><title>rss_10000 | ReadSqlSourceNode
+Read From SqlDataSet()
+InstanceSet:
+ds__day
+ds__week
+ds__month
+ds__quarter
+ds__year
+ds__extract_year
+ds__extract_quarter
+ds__extract_month
+ds__extract_day
+ds__extract_dow
+ds__extract_doy</title><rect x="1656.0" y="145.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1666.0" y="167.0" font-size="16" fill="#2563eb" font-weight="bold">rss_10000</text><text x="1666.0" y="190.0" font-size="12" fill="#1e293b" font-weight="normal">读取来源</text><text x="1666.0" y="213.0" font-size="12" fill="#1e293b" font-weight="normal">mf_time_spine</text><text x="1666.0" y="236.0" font-size="12" fill="#1e293b" font-weight="normal">ReadSqlSourceNode</text></g><g class="node" data-node="as_0"><title>as_0 | AliasSpecsNode
+Change Column Aliases
+InstanceSet:
+metric_time__day
+ds__week
+ds__month
+ds__quarter
+ds__year
+ds__extract_year
+ds__extract_quarter
+ds__extract_month
+ds__extract_day
+ds__extract_dow
+ds__extract_doy</title><rect x="1656.0" y="325.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1666.0" y="347.0" font-size="16" fill="#2563eb" font-weight="bold">as_0</text><text x="1666.0" y="370.0" font-size="12" fill="#1e293b" font-weight="normal">列别名</text><text x="1666.0" y="393.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1666.0" y="416.0" font-size="12" fill="#1e293b" font-weight="normal">AliasSpecsNode</text></g><g class="node" data-node="pfe_14"><title>pfe_14 | SelectorNode
+Select: [&#x27;metric_time__day&#x27;]
+InstanceSet:
+metric_time__day</title><rect x="2526.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="2536.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">pfe_14</text><text x="2536.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">选择所需列</text><text x="2536.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="2536.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">SelectorNode</text></g><g class="node" data-node="ctr_5"><title>ctr_5 | ConstrainTimeRangeNode
+Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]
+InstanceSet:
+metric_time__day</title><rect x="2004.0" y="685.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="2014.0" y="707.0" font-size="16" fill="#2563eb" font-weight="bold">ctr_5</text><text x="2014.0" y="730.0" font-size="12" fill="#1e293b" font-weight="normal">限制日期范围</text><text x="2014.0" y="753.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="2014.0" y="776.0" font-size="12" fill="#1e293b" font-weight="normal">ConstrainTimeRangeNode</text></g><g class="node" data-node="pfe_15"><title>pfe_15 | SelectorNode
+Select: [&#x27;metric_time__day&#x27;]
+InstanceSet:
+metric_time__day</title><rect x="2004.0" y="865.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="2014.0" y="887.0" font-size="16" fill="#2563eb" font-weight="bold">pfe_15</text><text x="2014.0" y="910.0" font-size="12" fill="#1e293b" font-weight="normal">选择所需列</text><text x="2014.0" y="933.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="2014.0" y="956.0" font-size="12" fill="#1e293b" font-weight="normal">SelectorNode</text></g><g class="node" data-node="jts_0"><title>jts_0 | JoinToTimeSpineNode
+Join to Time Spine Dataset
+InstanceSet:
+__calendar_order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1720.0" y="1585.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1730.0" y="1607.0" font-size="16" fill="#2563eb" font-weight="bold">jts_0</text><text x="1730.0" y="1630.0" font-size="12" fill="#1e293b" font-weight="normal">连接时间脊</text><text x="1730.0" y="1653.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1730.0" y="1676.0" font-size="12" fill="#1e293b" font-weight="normal">JoinToTimeSpineNode</text></g><g class="node" data-node="ctr_6"><title>ctr_6 | ConstrainTimeRangeNode
+Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]
+InstanceSet:
+__calendar_order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1546.0" y="1765.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1556.0" y="1787.0" font-size="16" fill="#2563eb" font-weight="bold">ctr_6</text><text x="1556.0" y="1810.0" font-size="12" fill="#1e293b" font-weight="normal">限制日期范围</text><text x="1556.0" y="1833.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1556.0" y="1856.0" font-size="12" fill="#1e293b" font-weight="normal">ConstrainTimeRangeNode</text></g><g class="node" data-node="wcc_5"><title>wcc_5 | WhereFilterNode
+Filter Output with WHERE
+InstanceSet:
+__calendar_order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1546.0" y="1945.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1556.0" y="1967.0" font-size="16" fill="#2563eb" font-weight="bold">wcc_5</text><text x="1556.0" y="1990.0" font-size="12" fill="#1e293b" font-weight="normal">地区 / VIP 过滤</text><text x="1556.0" y="2013.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1556.0" y="2036.0" font-size="12" fill="#1e293b" font-weight="normal">WhereFilterNode</text></g><g class="node" data-node="cm_13"><title>cm_13 | ComputeMetricsNode
+Compute Metrics via Expressions
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+calendar_order_lines</title><rect x="1578.0" y="2125.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1588.0" y="2147.0" font-size="16" fill="#2563eb" font-weight="bold">cm_13</text><text x="1588.0" y="2170.0" font-size="12" fill="#1e293b" font-weight="normal">计算指标</text><text x="1588.0" y="2193.0" font-size="12" fill="#1e293b" font-weight="normal">calendar_order_lines / 补零</text><text x="1588.0" y="2216.0" font-size="12" fill="#1e293b" font-weight="normal">ComputeMetricsNode</text></g><g class="node" data-node="cao_3"><title>cao_3 | CombineAggregatedOutputsNode
+Combine Aggregated Outputs
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+signup_index
+orders_per_signup
+gross_revenue
+units_sold
+order_lines
+user_signups
+calendar_order_lines</title><rect x="1308.0" y="2305.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1318.0" y="2327.0" font-size="16" fill="#2563eb" font-weight="bold">cao_3</text><text x="1318.0" y="2350.0" font-size="12" fill="#1e293b" font-weight="normal">合并聚合结果</text><text x="1318.0" y="2373.0" font-size="12" fill="#1e293b" font-weight="normal">五个分支 → 七个指标</text><text x="1318.0" y="2396.0" font-size="12" fill="#1e293b" font-weight="normal">CombineAggregatedOutputsNode</text></g><g class="node" data-node="obl_1"><title>obl_1 | OrderByLimitNode
+Order By [&#x27;metric_time__day&#x27;, &#x27;gross_revenue&#x27;, &#x27;user__region&#x27;] Limit 20
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+signup_index
+orders_per_signup
+gross_revenue
+units_sold
+order_lines
+user_signups
+calendar_order_lines</title><rect x="1308.0" y="2485.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1318.0" y="2507.0" font-size="16" fill="#2563eb" font-weight="bold">obl_1</text><text x="1318.0" y="2530.0" font-size="12" fill="#1e293b" font-weight="normal">排序 + LIMIT 20</text><text x="1318.0" y="2553.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1318.0" y="2576.0" font-size="12" fill="#1e293b" font-weight="normal">OrderByLimitNode</text></g><g class="node" data-node="wrd_1"><title>wrd_1 | WriteToResultDataTableNode
+Write to DataTable
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+signup_index
+orders_per_signup
+gross_revenue
+units_sold
+order_lines
+user_signups
+calendar_order_lines</title><rect x="1308.0" y="2665.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1318.0" y="2687.0" font-size="16" fill="#2563eb" font-weight="bold">wrd_1</text><text x="1318.0" y="2710.0" font-size="12" fill="#1e293b" font-weight="normal">最终输出 / INPUT_ORDER</text><text x="1318.0" y="2733.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1318.0" y="2756.0" font-size="12" fill="#1e293b" font-weight="normal">WriteToResultDataTableNode</text></g></svg></div><div class="pane"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2906 2825" width="2906" height="2825"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0 0 L0 6 L7 3 Z" fill="#64748b"/></marker></defs><rect width="100%" height="100%" fill="white"/><style>text{font-family:Arial,"PingFang SC",sans-serif}.node{cursor:pointer}.node:hover rect{stroke:#e11d48;stroke-width:3}</style><text x="28" y="40" font-size="27" font-weight="bold">SqlDataSet / SQL 引用关系（SQL 优化前）</text><text x="28" y="72" font-size="17" fill="#475569">48 个节点 · 54 条依赖边 · 15 个拓扑层 · 紫色为 CTE · 箭头：输入 → 使用者</text><text x="28" y="101" font-size="15" fill="#475569">L0 为来源；L(n) = 最深直接上游层级 + 1。跨层线只穿过空白通道，不代表额外节点。</text><rect x="12" y="125" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="152" font-size="18" font-weight="bold" fill="#475569">L0</text><text x="22" y="174" font-size="12" fill="#64748b">3 节点</text><rect x="12" y="305" width="2882" height="170" rx="8" fill="#f8fafc"/><text x="22" y="332" font-size="18" font-weight="bold" fill="#475569">L1</text><text x="22" y="354" font-size="12" fill="#64748b">3 节点</text><rect x="12" y="485" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="512" font-size="18" font-weight="bold" fill="#475569">L2</text><text x="22" y="534" font-size="12" fill="#64748b">8 节点</text><rect x="12" y="665" width="2882" height="170" rx="8" fill="#f8fafc"/><text x="22" y="692" font-size="18" font-weight="bold" fill="#475569">L3</text><text x="22" y="714" font-size="12" fill="#64748b">5 节点</text><rect x="12" y="845" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="872" font-size="18" font-weight="bold" fill="#475569">L4</text><text x="22" y="894" font-size="12" fill="#64748b">5 节点</text><rect x="12" y="1025" width="2882" height="170" rx="8" fill="#f8fafc"/><text x="22" y="1052" font-size="18" font-weight="bold" fill="#475569">L5</text><text x="22" y="1074" font-size="12" fill="#64748b">4 节点</text><rect x="12" y="1205" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="1232" font-size="18" font-weight="bold" fill="#475569">L6</text><text x="22" y="1254" font-size="12" fill="#64748b">4 节点</text><rect x="12" y="1385" width="2882" height="170" rx="8" fill="#f8fafc"/><text x="22" y="1412" font-size="18" font-weight="bold" fill="#475569">L7</text><text x="22" y="1434" font-size="12" fill="#64748b">4 节点</text><rect x="12" y="1565" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="1592" font-size="18" font-weight="bold" fill="#475569">L8</text><text x="22" y="1614" font-size="12" fill="#64748b">3 节点</text><rect x="12" y="1745" width="2882" height="170" rx="8" fill="#f8fafc"/><text x="22" y="1772" font-size="18" font-weight="bold" fill="#475569">L9</text><text x="22" y="1794" font-size="12" fill="#64748b">2 节点</text><rect x="12" y="1925" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="1952" font-size="18" font-weight="bold" fill="#475569">L10</text><text x="22" y="1974" font-size="12" fill="#64748b">2 节点</text><rect x="12" y="2105" width="2882" height="170" rx="8" fill="#f8fafc"/><text x="22" y="2132" font-size="18" font-weight="bold" fill="#475569">L11</text><text x="22" y="2154" font-size="12" fill="#64748b">2 节点</text><rect x="12" y="2285" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="2312" font-size="18" font-weight="bold" fill="#475569">L12</text><text x="22" y="2334" font-size="12" fill="#64748b">1 节点</text><rect x="12" y="2465" width="2882" height="170" rx="8" fill="#f8fafc"/><text x="22" y="2492" font-size="18" font-weight="bold" fill="#475569">L13</text><text x="22" y="2514" font-size="12" fill="#64748b">1 节点</text><rect x="12" y="2645" width="2882" height="170" rx="8" fill="#f1f5f9"/><text x="22" y="2672" font-size="18" font-weight="bold" fill="#475569">L14</text><text x="22" y="2694" font-size="12" fill="#64748b">1 节点</text><path d="M1115.0,253.0 L1115.0,325.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1115.0,433.0 L245.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,253.0 L1463.0,325.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,433.0 L593.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M245.0,613.0 L767.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M593.0,613.0 L767.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M767.0,793.0 L767.0,865.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M767.0,973.0 L909.0,1045.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M909.0,1153.0 L909.0,1225.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M909.0,1333.0 L909.0,1405.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M909.0,1513.0 L1051.0,1585.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,433.0 L1637.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1637.0,613.0 L1463.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,793.0 L1463.0,865.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,973.0 L1605.0,1045.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1605.0,1153.0 L1605.0,1225.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1605.0,1333.0 L1605.0,1405.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1051.0,1693.0 L1225.0,1765.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1605.0,1513.0 L1257.0,1639.0 L1225.0,1765.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1225.0,1873.0 L1225.0,1945.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1225.0,2053.0 L1193.0,2125.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1115.0,433.0 L941.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,433.0 L1289.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M941.0,613.0 L1115.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1289.0,613.0 L1115.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1115.0,793.0 L1115.0,865.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1115.0,973.0 L1257.0,1045.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1257.0,1153.0 L1257.0,1225.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1257.0,1333.0 L1257.0,1405.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1257.0,1513.0 L1463.0,1585.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1115.0,433.0 L1985.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,433.0 L2333.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1985.0,613.0 L1811.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M2333.0,613.0 L1811.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1811.0,793.0 L1811.0,865.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1811.0,973.0 L1953.0,1045.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1953.0,1153.0 L1953.0,1225.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1953.0,1333.0 L1953.0,1405.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1811.0,253.0 L1811.0,325.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1811.0,433.0 L2681.0,505.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M2681.0,613.0 L2159.0,685.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M2159.0,793.0 L2159.0,865.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1953.0,1513.0 L1875.0,1585.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M2159.0,973.0 L2159.0,1099.0 L2159.0,1279.0 L2159.0,1459.0 L1875.0,1585.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1875.0,1693.0 L1701.0,1765.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1701.0,1873.0 L1701.0,1945.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1701.0,2053.0 L1733.0,2125.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1193.0,2233.0 L1463.0,2305.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1225.0,2053.0 L1399.0,2179.0 L1463.0,2305.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,1693.0 L1431.0,1819.0 L1431.0,1999.0 L1463.0,2179.0 L1463.0,2305.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1605.0,1513.0 L1669.0,1639.0 L1495.0,1819.0 L1495.0,1999.0 L1527.0,2179.0 L1463.0,2305.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1733.0,2233.0 L1463.0,2305.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,2413.0 L1463.0,2485.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><path d="M1463.0,2593.0 L1463.0,2665.0" stroke="#64748b" opacity="0.7" stroke-width="1.7" fill="none" marker-end="url(#arrow)"/><g class="node" data-node="rss_10001"><title>rss_10001 | ReadSqlSourceNode
+Read From SemanticModelDataSet(&#x27;order_detail&#x27;)
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="960.0" y="145.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="970.0" y="167.0" font-size="16" fill="#2563eb" font-weight="bold">DS[rss_10001]</text><text x="970.0" y="190.0" font-size="12" fill="#1e293b" font-weight="normal">来源 SELECT</text><text x="970.0" y="213.0" font-size="12" fill="#1e293b" font-weight="normal">order_detail</text><text x="970.0" y="236.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 37 项</text></g><g class="node" data-node="sma_10001"><title>sma_10001 | MetricTimeDimensionTransformNode
+Metric Time Dimension &#x27;ordered_on&#x27;
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="960.0" y="325.0" width="310" height="108" rx="9" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.5"/><text x="970.0" y="347.0" font-size="16" fill="#7c3aed" font-weight="bold">DS[sma_10001]</text><text x="970.0" y="370.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 指标时间表达式</text><text x="970.0" y="393.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="970.0" y="416.0" font-size="12" fill="#1e293b" font-weight="normal">CTE 定义 ⇢ 读取 sma_10001_cte</text></g><g class="node" data-node="ctr_0"><title>ctr_0 | ConstrainTimeRangeNode
+Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="90.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="100.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">DS[ctr_0]</text><text x="100.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · WHERE 日期范围</text><text x="100.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="100.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 48 项</text></g><g class="node" data-node="rss_10004"><title>rss_10004 | ReadSqlSourceNode
+Read From SemanticModelDataSet(&#x27;user&#x27;)
+InstanceSet:
+__user_signups
+region
+vip_flag
+user__region
+user__vip_flag
+registered_on__day
+registered_on__week
+registered_on__month
+registered_on__quarter
+registered_on__year
+registered_on__extract_year
+registered_on__extract_quarter
+registered_on__extract_month
+registered_on__extract_day
+registered_on__extract_dow
+registered_on__extract_doy
+user__registered_on__day
+user__registered_on__week
+user__registered_on__month
+user__registered_on__quarter
+user__registered_on__year
+user__registered_on__extract_year
+user__registered_on__extract_quarter
+user__registered_on__extract_month
+user__registered_on__extract_day
+user__registered_on__extract_dow
+user__registered_on__extract_doy
+user</title><rect x="1308.0" y="145.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1318.0" y="167.0" font-size="16" fill="#2563eb" font-weight="bold">DS[rss_10004]</text><text x="1318.0" y="190.0" font-size="12" fill="#1e293b" font-weight="normal">来源 SELECT</text><text x="1318.0" y="213.0" font-size="12" fill="#1e293b" font-weight="normal">user</text><text x="1318.0" y="236.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 28 项</text></g><g class="node" data-node="sma_10002"><title>sma_10002 | MetricTimeDimensionTransformNode
+Metric Time Dimension &#x27;registered_on&#x27;
+InstanceSet:
+__user_signups
+region
+vip_flag
+user__region
+user__vip_flag
+registered_on__day
+registered_on__week
+registered_on__month
+registered_on__quarter
+registered_on__year
+registered_on__extract_year
+registered_on__extract_quarter
+registered_on__extract_month
+registered_on__extract_day
+registered_on__extract_dow
+registered_on__extract_doy
+user__registered_on__day
+user__registered_on__week
+user__registered_on__month
+user__registered_on__quarter
+user__registered_on__year
+user__registered_on__extract_year
+user__registered_on__extract_quarter
+user__registered_on__extract_month
+user__registered_on__extract_day
+user__registered_on__extract_dow
+user__registered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+user</title><rect x="1308.0" y="325.0" width="310" height="108" rx="9" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.5"/><text x="1318.0" y="347.0" font-size="16" fill="#7c3aed" font-weight="bold">DS[sma_10002]</text><text x="1318.0" y="370.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 指标时间表达式</text><text x="1318.0" y="393.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1318.0" y="416.0" font-size="12" fill="#1e293b" font-weight="normal">CTE 定义 ⇢ 读取 sma_10002_cte</text></g><g class="node" data-node="pfe_0"><title>pfe_0 | SelectorNode
+Select: [&#x27;region&#x27;, &#x27;vip_flag&#x27;, &#x27;user&#x27;]
+InstanceSet:
+region
+vip_flag
+user</title><rect x="438.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="448.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">DS[pfe_0]</text><text x="448.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 选列</text><text x="448.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="448.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 3 项</text></g><g class="node" data-node="jso_0"><title>jso_0 | JoinOnEntitiesNode
+Join Standard Outputs
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+user__region
+user__vip_flag
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="612.0" y="685.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="622.0" y="707.0" font-size="16" fill="#2563eb" font-weight="bold">DS[jso_0]</text><text x="622.0" y="730.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · LEFT OUTER JOIN</text><text x="622.0" y="753.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="622.0" y="776.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 50 项</text></g><g class="node" data-node="pfe_1"><title>pfe_1 | SelectorNode
+Select: [&#x27;__order_lines&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="612.0" y="865.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="622.0" y="887.0" font-size="16" fill="#2563eb" font-weight="bold">DS[pfe_1]</text><text x="622.0" y="910.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 选列</text><text x="622.0" y="933.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="622.0" y="956.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="wcc_0"><title>wcc_0 | WhereFilterNode
+Filter Output with WHERE
+InstanceSet:
+__order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="754.0" y="1045.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="764.0" y="1067.0" font-size="16" fill="#2563eb" font-weight="bold">DS[wcc_0]</text><text x="764.0" y="1090.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · WHERE 地区 / VIP</text><text x="764.0" y="1113.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="764.0" y="1136.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="pfe_2"><title>pfe_2 | SelectorNode
+Select: [&#x27;__order_lines&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="754.0" y="1225.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="764.0" y="1247.0" font-size="16" fill="#2563eb" font-weight="bold">DS[pfe_2]</text><text x="764.0" y="1270.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 选列</text><text x="764.0" y="1293.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="764.0" y="1316.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="am_0"><title>am_0 | AggregateSimpleMetricInputsNode
+Aggregate Inputs for Simple Metrics
+InstanceSet:
+__order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="754.0" y="1405.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="764.0" y="1427.0" font-size="16" fill="#2563eb" font-weight="bold">DS[am_0]</text><text x="764.0" y="1450.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 聚合 / GROUP BY</text><text x="764.0" y="1473.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="764.0" y="1496.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="cm_7"><title>cm_7 | ComputeMetricsNode
+Compute Metrics via Expressions
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+order_lines</title><rect x="896.0" y="1585.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="906.0" y="1607.0" font-size="16" fill="#2563eb" font-weight="bold">DS[cm_7]</text><text x="906.0" y="1630.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 指标表达式</text><text x="906.0" y="1653.0" font-size="12" fill="#1e293b" font-weight="normal">order_lines</text><text x="906.0" y="1676.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="ctr_1"><title>ctr_1 | ConstrainTimeRangeNode
+Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]
+InstanceSet:
+__user_signups
+region
+vip_flag
+user__region
+user__vip_flag
+registered_on__day
+registered_on__week
+registered_on__month
+registered_on__quarter
+registered_on__year
+registered_on__extract_year
+registered_on__extract_quarter
+registered_on__extract_month
+registered_on__extract_day
+registered_on__extract_dow
+registered_on__extract_doy
+user__registered_on__day
+user__registered_on__week
+user__registered_on__month
+user__registered_on__quarter
+user__registered_on__year
+user__registered_on__extract_year
+user__registered_on__extract_quarter
+user__registered_on__extract_month
+user__registered_on__extract_day
+user__registered_on__extract_dow
+user__registered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+user</title><rect x="1482.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1492.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">DS[ctr_1]</text><text x="1492.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · WHERE 日期范围</text><text x="1492.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1492.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 39 项</text></g><g class="node" data-node="pfe_3"><title>pfe_3 | SelectorNode
+Select: [&#x27;__user_signups&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__user_signups
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1308.0" y="685.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1318.0" y="707.0" font-size="16" fill="#2563eb" font-weight="bold">DS[pfe_3]</text><text x="1318.0" y="730.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 选列</text><text x="1318.0" y="753.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1318.0" y="776.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="wcc_1"><title>wcc_1 | WhereFilterNode
+Filter Output with WHERE
+InstanceSet:
+__user_signups
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1308.0" y="865.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1318.0" y="887.0" font-size="16" fill="#2563eb" font-weight="bold">DS[wcc_1]</text><text x="1318.0" y="910.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · WHERE 地区 / VIP</text><text x="1318.0" y="933.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1318.0" y="956.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="pfe_4"><title>pfe_4 | SelectorNode
+Select: [&#x27;__user_signups&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__user_signups
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1450.0" y="1045.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1460.0" y="1067.0" font-size="16" fill="#2563eb" font-weight="bold">DS[pfe_4]</text><text x="1460.0" y="1090.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 选列</text><text x="1460.0" y="1113.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1460.0" y="1136.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="am_1"><title>am_1 | AggregateSimpleMetricInputsNode
+Aggregate Inputs for Simple Metrics
+InstanceSet:
+__user_signups
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1450.0" y="1225.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1460.0" y="1247.0" font-size="16" fill="#2563eb" font-weight="bold">DS[am_1]</text><text x="1460.0" y="1270.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 聚合 / GROUP BY</text><text x="1460.0" y="1293.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1460.0" y="1316.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="cm_8"><title>cm_8 | ComputeMetricsNode
+Compute Metrics via Expressions
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+user_signups</title><rect x="1450.0" y="1405.0" width="310" height="108" rx="9" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.5"/><text x="1460.0" y="1427.0" font-size="16" fill="#7c3aed" font-weight="bold">DS[cm_8]</text><text x="1460.0" y="1450.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 指标表达式</text><text x="1460.0" y="1473.0" font-size="12" fill="#1e293b" font-weight="normal">user_signups</text><text x="1460.0" y="1496.0" font-size="12" fill="#1e293b" font-weight="normal">CTE 定义 ⇢ 读取 cm_8_cte</text></g><g class="node" data-node="cao_2"><title>cao_2 | CombineAggregatedOutputsNode
+Combine Aggregated Outputs
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+order_lines
+user_signups</title><rect x="1070.0" y="1765.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1080.0" y="1787.0" font-size="16" fill="#2563eb" font-weight="bold">DS[cao_2]</text><text x="1080.0" y="1810.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · FULL OUTER JOIN / GROUP BY</text><text x="1080.0" y="1833.0" font-size="12" fill="#1e293b" font-weight="normal">订单明细数 + 注册数</text><text x="1080.0" y="1856.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 5 项</text></g><g class="node" data-node="cm_9"><title>cm_9 | ComputeMetricsNode
+Compute Metrics via Expressions
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+orders_per_signup</title><rect x="1070.0" y="1945.0" width="310" height="108" rx="9" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.5"/><text x="1080.0" y="1967.0" font-size="16" fill="#7c3aed" font-weight="bold">DS[cm_9]</text><text x="1080.0" y="1990.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 指标表达式</text><text x="1080.0" y="2013.0" font-size="12" fill="#1e293b" font-weight="normal">orders_per_signup</text><text x="1080.0" y="2036.0" font-size="12" fill="#1e293b" font-weight="normal">CTE 定义 ⇢ 读取 cm_9_cte</text></g><g class="node" data-node="cm_10"><title>cm_10 | ComputeMetricsNode
+Compute Metrics via Expressions
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+signup_index</title><rect x="1038.0" y="2125.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1048.0" y="2147.0" font-size="16" fill="#2563eb" font-weight="bold">DS[cm_10]</text><text x="1048.0" y="2170.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 指标表达式</text><text x="1048.0" y="2193.0" font-size="12" fill="#1e293b" font-weight="normal">signup_index</text><text x="1048.0" y="2216.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="ctr_8"><title>ctr_8 | ConstrainTimeRangeNode
+Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="786.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="796.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">DS[ctr_8]</text><text x="796.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · WHERE 日期范围</text><text x="796.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="796.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 48 项</text></g><g class="node" data-node="pfe_19"><title>pfe_19 | SelectorNode
+Select: [&#x27;region&#x27;, &#x27;vip_flag&#x27;, &#x27;user&#x27;]
+InstanceSet:
+region
+vip_flag
+user</title><rect x="1134.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1144.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">DS[pfe_19]</text><text x="1144.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 选列</text><text x="1144.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1144.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 3 项</text></g><g class="node" data-node="jso_5"><title>jso_5 | JoinOnEntitiesNode
+Join Standard Outputs
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+user__region
+user__vip_flag
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="960.0" y="685.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="970.0" y="707.0" font-size="16" fill="#2563eb" font-weight="bold">DS[jso_5]</text><text x="970.0" y="730.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · LEFT OUTER JOIN</text><text x="970.0" y="753.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="970.0" y="776.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 50 项</text></g><g class="node" data-node="pfe_20"><title>pfe_20 | SelectorNode
+Select: [&#x27;__gross_revenue&#x27;, &#x27;__units_sold&#x27;, &#x27;__order_lines&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__gross_revenue
+__order_lines
+__units_sold
+user__region
+user__vip_flag
+metric_time__day</title><rect x="960.0" y="865.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="970.0" y="887.0" font-size="16" fill="#2563eb" font-weight="bold">DS[pfe_20]</text><text x="970.0" y="910.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 选列</text><text x="970.0" y="933.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="970.0" y="956.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 6 项</text></g><g class="node" data-node="wcc_7"><title>wcc_7 | WhereFilterNode
+Filter Output with WHERE
+InstanceSet:
+__gross_revenue
+__order_lines
+__units_sold
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1102.0" y="1045.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1112.0" y="1067.0" font-size="16" fill="#2563eb" font-weight="bold">DS[wcc_7]</text><text x="1112.0" y="1090.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · WHERE 地区 / VIP</text><text x="1112.0" y="1113.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1112.0" y="1136.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 6 项</text></g><g class="node" data-node="pfe_21"><title>pfe_21 | SelectorNode
+Select: [&#x27;__gross_revenue&#x27;, &#x27;__units_sold&#x27;, &#x27;__order_lines&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__gross_revenue
+__order_lines
+__units_sold
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1102.0" y="1225.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1112.0" y="1247.0" font-size="16" fill="#2563eb" font-weight="bold">DS[pfe_21]</text><text x="1112.0" y="1270.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 选列</text><text x="1112.0" y="1293.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1112.0" y="1316.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 6 项</text></g><g class="node" data-node="am_6"><title>am_6 | AggregateSimpleMetricInputsNode
+Aggregate Inputs for Simple Metrics
+InstanceSet:
+__gross_revenue
+__order_lines
+__units_sold
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1102.0" y="1405.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1112.0" y="1427.0" font-size="16" fill="#2563eb" font-weight="bold">DS[am_6]</text><text x="1112.0" y="1450.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 聚合 / GROUP BY</text><text x="1112.0" y="1473.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1112.0" y="1496.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 6 项</text></g><g class="node" data-node="cm_15"><title>cm_15 | ComputeMetricsNode
+Compute Metrics via Expressions
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+gross_revenue
+units_sold
+order_lines</title><rect x="1308.0" y="1585.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1318.0" y="1607.0" font-size="16" fill="#2563eb" font-weight="bold">DS[cm_15]</text><text x="1318.0" y="1630.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 指标表达式</text><text x="1318.0" y="1653.0" font-size="12" fill="#1e293b" font-weight="normal">revenue + units + order_lines</text><text x="1318.0" y="1676.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 6 项</text></g><g class="node" data-node="ctr_4"><title>ctr_4 | ConstrainTimeRangeNode
+Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="1830.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1840.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">DS[ctr_4]</text><text x="1840.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · WHERE 日期范围</text><text x="1840.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1840.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 48 项</text></g><g class="node" data-node="pfe_11"><title>pfe_11 | SelectorNode
+Select: [&#x27;region&#x27;, &#x27;vip_flag&#x27;, &#x27;user&#x27;]
+InstanceSet:
+region
+vip_flag
+user</title><rect x="2178.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="2188.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">DS[pfe_11]</text><text x="2188.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 选列</text><text x="2188.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="2188.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 3 项</text></g><g class="node" data-node="jso_3"><title>jso_3 | JoinOnEntitiesNode
+Join Standard Outputs
+InstanceSet:
+__calendar_order_lines
+__gross_revenue
+__order_lines
+__units_sold
+order_status
+sales_channel
+order_line__order_status
+order_line__sales_channel
+user__region
+user__vip_flag
+ordered_on__day
+ordered_on__week
+ordered_on__month
+ordered_on__quarter
+ordered_on__year
+ordered_on__extract_year
+ordered_on__extract_quarter
+ordered_on__extract_month
+ordered_on__extract_day
+ordered_on__extract_dow
+ordered_on__extract_doy
+order_line__ordered_on__day
+order_line__ordered_on__week
+order_line__ordered_on__month
+order_line__ordered_on__quarter
+order_line__ordered_on__year
+order_line__ordered_on__extract_year
+order_line__ordered_on__extract_quarter
+order_line__ordered_on__extract_month
+order_line__ordered_on__extract_day
+order_line__ordered_on__extract_dow
+order_line__ordered_on__extract_doy
+metric_time__day
+metric_time__week
+metric_time__month
+metric_time__quarter
+metric_time__year
+metric_time__extract_year
+metric_time__extract_quarter
+metric_time__extract_month
+metric_time__extract_day
+metric_time__extract_dow
+metric_time__extract_doy
+order_line
+user
+product
+store
+order_line__user
+order_line__product
+order_line__store</title><rect x="1656.0" y="685.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1666.0" y="707.0" font-size="16" fill="#2563eb" font-weight="bold">DS[jso_3]</text><text x="1666.0" y="730.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · LEFT OUTER JOIN</text><text x="1666.0" y="753.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1666.0" y="776.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 50 项</text></g><g class="node" data-node="pfe_12"><title>pfe_12 | SelectorNode
+Select: [&#x27;__calendar_order_lines&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__calendar_order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1656.0" y="865.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1666.0" y="887.0" font-size="16" fill="#2563eb" font-weight="bold">DS[pfe_12]</text><text x="1666.0" y="910.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 选列</text><text x="1666.0" y="933.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1666.0" y="956.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="wcc_4"><title>wcc_4 | WhereFilterNode
+Filter Output with WHERE
+InstanceSet:
+__calendar_order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1798.0" y="1045.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1808.0" y="1067.0" font-size="16" fill="#2563eb" font-weight="bold">DS[wcc_4]</text><text x="1808.0" y="1090.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · WHERE 地区 / VIP</text><text x="1808.0" y="1113.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1808.0" y="1136.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="pfe_13"><title>pfe_13 | SelectorNode
+Select: [&#x27;__calendar_order_lines&#x27;, &#x27;user__region&#x27;, &#x27;user__vip_flag&#x27;, &#x27;metric_time__day&#x27;]
+InstanceSet:
+__calendar_order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1798.0" y="1225.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1808.0" y="1247.0" font-size="16" fill="#2563eb" font-weight="bold">DS[pfe_13]</text><text x="1808.0" y="1270.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 选列</text><text x="1808.0" y="1293.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1808.0" y="1316.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="am_4"><title>am_4 | AggregateSimpleMetricInputsNode
+Aggregate Inputs for Simple Metrics
+InstanceSet:
+__calendar_order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1798.0" y="1405.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1808.0" y="1427.0" font-size="16" fill="#2563eb" font-weight="bold">DS[am_4]</text><text x="1808.0" y="1450.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 聚合 / GROUP BY</text><text x="1808.0" y="1473.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1808.0" y="1496.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="rss_10000"><title>rss_10000 | ReadSqlSourceNode
+Read From SqlDataSet()
+InstanceSet:
+ds__day
+ds__week
+ds__month
+ds__quarter
+ds__year
+ds__extract_year
+ds__extract_quarter
+ds__extract_month
+ds__extract_day
+ds__extract_dow
+ds__extract_doy</title><rect x="1656.0" y="145.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1666.0" y="167.0" font-size="16" fill="#2563eb" font-weight="bold">DS[rss_10000]</text><text x="1666.0" y="190.0" font-size="12" fill="#1e293b" font-weight="normal">来源 SELECT</text><text x="1666.0" y="213.0" font-size="12" fill="#1e293b" font-weight="normal">mf_time_spine</text><text x="1666.0" y="236.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 11 项</text></g><g class="node" data-node="as_0"><title>as_0 | AliasSpecsNode
+Change Column Aliases
+InstanceSet:
+metric_time__day
+ds__week
+ds__month
+ds__quarter
+ds__year
+ds__extract_year
+ds__extract_quarter
+ds__extract_month
+ds__extract_day
+ds__extract_dow
+ds__extract_doy</title><rect x="1656.0" y="325.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1666.0" y="347.0" font-size="16" fill="#2563eb" font-weight="bold">DS[as_0]</text><text x="1666.0" y="370.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 列别名</text><text x="1666.0" y="393.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1666.0" y="416.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 11 项</text></g><g class="node" data-node="pfe_14"><title>pfe_14 | SelectorNode
+Select: [&#x27;metric_time__day&#x27;]
+InstanceSet:
+metric_time__day</title><rect x="2526.0" y="505.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="2536.0" y="527.0" font-size="16" fill="#2563eb" font-weight="bold">DS[pfe_14]</text><text x="2536.0" y="550.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 选列</text><text x="2536.0" y="573.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="2536.0" y="596.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 1 项</text></g><g class="node" data-node="ctr_5"><title>ctr_5 | ConstrainTimeRangeNode
+Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]
+InstanceSet:
+metric_time__day</title><rect x="2004.0" y="685.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="2014.0" y="707.0" font-size="16" fill="#2563eb" font-weight="bold">DS[ctr_5]</text><text x="2014.0" y="730.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · WHERE 日期范围</text><text x="2014.0" y="753.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="2014.0" y="776.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 1 项</text></g><g class="node" data-node="pfe_15"><title>pfe_15 | SelectorNode
+Select: [&#x27;metric_time__day&#x27;]
+InstanceSet:
+metric_time__day</title><rect x="2004.0" y="865.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="2014.0" y="887.0" font-size="16" fill="#2563eb" font-weight="bold">DS[pfe_15]</text><text x="2014.0" y="910.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 选列</text><text x="2014.0" y="933.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="2014.0" y="956.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 1 项</text></g><g class="node" data-node="jts_0"><title>jts_0 | JoinToTimeSpineNode
+Join to Time Spine Dataset
+InstanceSet:
+__calendar_order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1720.0" y="1585.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1730.0" y="1607.0" font-size="16" fill="#2563eb" font-weight="bold">DS[jts_0]</text><text x="1730.0" y="1630.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 时间脊 JOIN</text><text x="1730.0" y="1653.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1730.0" y="1676.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="ctr_6"><title>ctr_6 | ConstrainTimeRangeNode
+Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]
+InstanceSet:
+__calendar_order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1546.0" y="1765.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1556.0" y="1787.0" font-size="16" fill="#2563eb" font-weight="bold">DS[ctr_6]</text><text x="1556.0" y="1810.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · WHERE 日期范围</text><text x="1556.0" y="1833.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1556.0" y="1856.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="wcc_5"><title>wcc_5 | WhereFilterNode
+Filter Output with WHERE
+InstanceSet:
+__calendar_order_lines
+user__region
+user__vip_flag
+metric_time__day</title><rect x="1546.0" y="1945.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1556.0" y="1967.0" font-size="16" fill="#2563eb" font-weight="bold">DS[wcc_5]</text><text x="1556.0" y="1990.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · WHERE 地区 / VIP</text><text x="1556.0" y="2013.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1556.0" y="2036.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="cm_13"><title>cm_13 | ComputeMetricsNode
+Compute Metrics via Expressions
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+calendar_order_lines</title><rect x="1578.0" y="2125.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1588.0" y="2147.0" font-size="16" fill="#2563eb" font-weight="bold">DS[cm_13]</text><text x="1588.0" y="2170.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 指标表达式</text><text x="1588.0" y="2193.0" font-size="12" fill="#1e293b" font-weight="normal">calendar_order_lines / 补零</text><text x="1588.0" y="2216.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 4 项</text></g><g class="node" data-node="cao_3"><title>cao_3 | CombineAggregatedOutputsNode
+Combine Aggregated Outputs
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+signup_index
+orders_per_signup
+gross_revenue
+units_sold
+order_lines
+user_signups
+calendar_order_lines</title><rect x="1308.0" y="2305.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1318.0" y="2327.0" font-size="16" fill="#2563eb" font-weight="bold">DS[cao_3]</text><text x="1318.0" y="2350.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · FULL OUTER JOIN / GROUP BY</text><text x="1318.0" y="2373.0" font-size="12" fill="#1e293b" font-weight="normal">五个分支 → 七个指标</text><text x="1318.0" y="2396.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 10 项</text></g><g class="node" data-node="obl_1"><title>obl_1 | OrderByLimitNode
+Order By [&#x27;metric_time__day&#x27;, &#x27;gross_revenue&#x27;, &#x27;user__region&#x27;] Limit 20
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+signup_index
+orders_per_signup
+gross_revenue
+units_sold
+order_lines
+user_signups
+calendar_order_lines</title><rect x="1308.0" y="2485.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1318.0" y="2507.0" font-size="16" fill="#2563eb" font-weight="bold">DS[obl_1]</text><text x="1318.0" y="2530.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · ORDER BY / LIMIT</text><text x="1318.0" y="2553.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1318.0" y="2576.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 10 项</text></g><g class="node" data-node="wrd_1"><title>wrd_1 | WriteToResultDataTableNode
+Write to DataTable
+InstanceSet:
+user__region
+user__vip_flag
+metric_time__day
+signup_index
+orders_per_signup
+gross_revenue
+units_sold
+order_lines
+user_signups
+calendar_order_lines</title><rect x="1308.0" y="2665.0" width="310" height="108" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/><text x="1318.0" y="2687.0" font-size="16" fill="#2563eb" font-weight="bold">DS[wrd_1]</text><text x="1318.0" y="2710.0" font-size="12" fill="#1e293b" font-weight="normal">SELECT · 最终列顺序</text><text x="1318.0" y="2733.0" font-size="12" fill="#1e293b" font-weight="normal"></text><text x="1318.0" y="2756.0" font-size="12" fill="#1e293b" font-weight="normal">InstanceSet: 10 项</text></g></svg></div></div><div id="detail">点击节点查看详情</div><script>const nodes=[{"id": "rss_10001", "type": "ReadSqlSourceNode", "description": "Read From SemanticModelDataSet('order_detail')", "parents": [], "cte": false, "columns": ["__calendar_order_lines", "__gross_revenue", "__order_lines", "__units_sold", "order_status", "sales_channel", "order_line__order_status", "order_line__sales_channel", "ordered_on__day", "ordered_on__week", "ordered_on__month", "ordered_on__quarter", "ordered_on__year", "ordered_on__extract_year", "ordered_on__extract_quarter", "ordered_on__extract_month", "ordered_on__extract_day", "ordered_on__extract_dow", "ordered_on__extract_doy", "order_line__ordered_on__day", "order_line__ordered_on__week", "order_line__ordered_on__month", "order_line__ordered_on__quarter", "order_line__ordered_on__year", "order_line__ordered_on__extract_year", "order_line__ordered_on__extract_quarter", "order_line__ordered_on__extract_month", "order_line__ordered_on__extract_day", "order_line__ordered_on__extract_dow", "order_line__ordered_on__extract_doy", "order_line", "user", "product", "store", "order_line__user", "order_line__product", "order_line__store"], "sql_type": "SqlSelectStatementNode"}, {"id": "sma_10001", "type": "MetricTimeDimensionTransformNode", "description": "Metric Time Dimension 'ordered_on'", "parents": ["rss_10001"], "cte": true, "columns": ["__calendar_order_lines", "__gross_revenue", "__order_lines", "__units_sold", "order_status", "sales_channel", "order_line__order_status", "order_line__sales_channel", "ordered_on__day", "ordered_on__week", "ordered_on__month", "ordered_on__quarter", "ordered_on__year", "ordered_on__extract_year", "ordered_on__extract_quarter", "ordered_on__extract_month", "ordered_on__extract_day", "ordered_on__extract_dow", "ordered_on__extract_doy", "order_line__ordered_on__day", "order_line__ordered_on__week", "order_line__ordered_on__month", "order_line__ordered_on__quarter", "order_line__ordered_on__year", "order_line__ordered_on__extract_year", "order_line__ordered_on__extract_quarter", "order_line__ordered_on__extract_month", "order_line__ordered_on__extract_day", "order_line__ordered_on__extract_dow", "order_line__ordered_on__extract_doy", "metric_time__day", "metric_time__week", "metric_time__month", "metric_time__quarter", "metric_time__year", "metric_time__extract_year", "metric_time__extract_quarter", "metric_time__extract_month", "metric_time__extract_day", "metric_time__extract_dow", "metric_time__extract_doy", "order_line", "user", "product", "store", "order_line__user", "order_line__product", "order_line__store"], "sql_type": "SqlSelectStatementNode"}, {"id": "ctr_0", "type": "ConstrainTimeRangeNode", "description": "Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]", "parents": ["sma_10001"], "cte": false, "columns": ["__calendar_order_lines", "__gross_revenue", "__order_lines", "__units_sold", "order_status", "sales_channel", "order_line__order_status", "order_line__sales_channel", "ordered_on__day", "ordered_on__week", "ordered_on__month", "ordered_on__quarter", "ordered_on__year", "ordered_on__extract_year", "ordered_on__extract_quarter", "ordered_on__extract_month", "ordered_on__extract_day", "ordered_on__extract_dow", "ordered_on__extract_doy", "order_line__ordered_on__day", "order_line__ordered_on__week", "order_line__ordered_on__month", "order_line__ordered_on__quarter", "order_line__ordered_on__year", "order_line__ordered_on__extract_year", "order_line__ordered_on__extract_quarter", "order_line__ordered_on__extract_month", "order_line__ordered_on__extract_day", "order_line__ordered_on__extract_dow", "order_line__ordered_on__extract_doy", "metric_time__day", "metric_time__week", "metric_time__month", "metric_time__quarter", "metric_time__year", "metric_time__extract_year", "metric_time__extract_quarter", "metric_time__extract_month", "metric_time__extract_day", "metric_time__extract_dow", "metric_time__extract_doy", "order_line", "user", "product", "store", "order_line__user", "order_line__product", "order_line__store"], "sql_type": "SqlSelectStatementNode"}, {"id": "rss_10004", "type": "ReadSqlSourceNode", "description": "Read From SemanticModelDataSet('user')", "parents": [], "cte": false, "columns": ["__user_signups", "region", "vip_flag", "user__region", "user__vip_flag", "registered_on__day", "registered_on__week", "registered_on__month", "registered_on__quarter", "registered_on__year", "registered_on__extract_year", "registered_on__extract_quarter", "registered_on__extract_month", "registered_on__extract_day", "registered_on__extract_dow", "registered_on__extract_doy", "user__registered_on__day", "user__registered_on__week", "user__registered_on__month", "user__registered_on__quarter", "user__registered_on__year", "user__registered_on__extract_year", "user__registered_on__extract_quarter", "user__registered_on__extract_month", "user__registered_on__extract_day", "user__registered_on__extract_dow", "user__registered_on__extract_doy", "user"], "sql_type": "SqlSelectStatementNode"}, {"id": "sma_10002", "type": "MetricTimeDimensionTransformNode", "description": "Metric Time Dimension 'registered_on'", "parents": ["rss_10004"], "cte": true, "columns": ["__user_signups", "region", "vip_flag", "user__region", "user__vip_flag", "registered_on__day", "registered_on__week", "registered_on__month", "registered_on__quarter", "registered_on__year", "registered_on__extract_year", "registered_on__extract_quarter", "registered_on__extract_month", "registered_on__extract_day", "registered_on__extract_dow", "registered_on__extract_doy", "user__registered_on__day", "user__registered_on__week", "user__registered_on__month", "user__registered_on__quarter", "user__registered_on__year", "user__registered_on__extract_year", "user__registered_on__extract_quarter", "user__registered_on__extract_month", "user__registered_on__extract_day", "user__registered_on__extract_dow", "user__registered_on__extract_doy", "metric_time__day", "metric_time__week", "metric_time__month", "metric_time__quarter", "metric_time__year", "metric_time__extract_year", "metric_time__extract_quarter", "metric_time__extract_month", "metric_time__extract_day", "metric_time__extract_dow", "metric_time__extract_doy", "user"], "sql_type": "SqlSelectStatementNode"}, {"id": "pfe_0", "type": "SelectorNode", "description": "Select: ['region', 'vip_flag', 'user']", "parents": ["sma_10002"], "cte": false, "columns": ["region", "vip_flag", "user"], "sql_type": "SqlSelectStatementNode"}, {"id": "jso_0", "type": "JoinOnEntitiesNode", "description": "Join Standard Outputs", "parents": ["ctr_0", "pfe_0"], "cte": false, "columns": ["__calendar_order_lines", "__gross_revenue", "__order_lines", "__units_sold", "order_status", "sales_channel", "order_line__order_status", "order_line__sales_channel", "user__region", "user__vip_flag", "ordered_on__day", "ordered_on__week", "ordered_on__month", "ordered_on__quarter", "ordered_on__year", "ordered_on__extract_year", "ordered_on__extract_quarter", "ordered_on__extract_month", "ordered_on__extract_day", "ordered_on__extract_dow", "ordered_on__extract_doy", "order_line__ordered_on__day", "order_line__ordered_on__week", "order_line__ordered_on__month", "order_line__ordered_on__quarter", "order_line__ordered_on__year", "order_line__ordered_on__extract_year", "order_line__ordered_on__extract_quarter", "order_line__ordered_on__extract_month", "order_line__ordered_on__extract_day", "order_line__ordered_on__extract_dow", "order_line__ordered_on__extract_doy", "metric_time__day", "metric_time__week", "metric_time__month", "metric_time__quarter", "metric_time__year", "metric_time__extract_year", "metric_time__extract_quarter", "metric_time__extract_month", "metric_time__extract_day", "metric_time__extract_dow", "metric_time__extract_doy", "order_line", "user", "product", "store", "order_line__user", "order_line__product", "order_line__store"], "sql_type": "SqlSelectStatementNode"}, {"id": "pfe_1", "type": "SelectorNode", "description": "Select: ['__order_lines', 'user__region', 'user__vip_flag', 'metric_time__day']", "parents": ["jso_0"], "cte": false, "columns": ["__order_lines", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "wcc_0", "type": "WhereFilterNode", "description": "Filter Output with WHERE", "parents": ["pfe_1"], "cte": false, "columns": ["__order_lines", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "pfe_2", "type": "SelectorNode", "description": "Select: ['__order_lines', 'user__region', 'user__vip_flag', 'metric_time__day']", "parents": ["wcc_0"], "cte": false, "columns": ["__order_lines", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "am_0", "type": "AggregateSimpleMetricInputsNode", "description": "Aggregate Inputs for Simple Metrics", "parents": ["pfe_2"], "cte": false, "columns": ["__order_lines", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "cm_7", "type": "ComputeMetricsNode", "description": "Compute Metrics via Expressions", "parents": ["am_0"], "cte": false, "columns": ["user__region", "user__vip_flag", "metric_time__day", "order_lines"], "sql_type": "SqlSelectStatementNode"}, {"id": "ctr_1", "type": "ConstrainTimeRangeNode", "description": "Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]", "parents": ["sma_10002"], "cte": false, "columns": ["__user_signups", "region", "vip_flag", "user__region", "user__vip_flag", "registered_on__day", "registered_on__week", "registered_on__month", "registered_on__quarter", "registered_on__year", "registered_on__extract_year", "registered_on__extract_quarter", "registered_on__extract_month", "registered_on__extract_day", "registered_on__extract_dow", "registered_on__extract_doy", "user__registered_on__day", "user__registered_on__week", "user__registered_on__month", "user__registered_on__quarter", "user__registered_on__year", "user__registered_on__extract_year", "user__registered_on__extract_quarter", "user__registered_on__extract_month", "user__registered_on__extract_day", "user__registered_on__extract_dow", "user__registered_on__extract_doy", "metric_time__day", "metric_time__week", "metric_time__month", "metric_time__quarter", "metric_time__year", "metric_time__extract_year", "metric_time__extract_quarter", "metric_time__extract_month", "metric_time__extract_day", "metric_time__extract_dow", "metric_time__extract_doy", "user"], "sql_type": "SqlSelectStatementNode"}, {"id": "pfe_3", "type": "SelectorNode", "description": "Select: ['__user_signups', 'user__region', 'user__vip_flag', 'metric_time__day']", "parents": ["ctr_1"], "cte": false, "columns": ["__user_signups", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "wcc_1", "type": "WhereFilterNode", "description": "Filter Output with WHERE", "parents": ["pfe_3"], "cte": false, "columns": ["__user_signups", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "pfe_4", "type": "SelectorNode", "description": "Select: ['__user_signups', 'user__region', 'user__vip_flag', 'metric_time__day']", "parents": ["wcc_1"], "cte": false, "columns": ["__user_signups", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "am_1", "type": "AggregateSimpleMetricInputsNode", "description": "Aggregate Inputs for Simple Metrics", "parents": ["pfe_4"], "cte": false, "columns": ["__user_signups", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "cm_8", "type": "ComputeMetricsNode", "description": "Compute Metrics via Expressions", "parents": ["am_1"], "cte": true, "columns": ["user__region", "user__vip_flag", "metric_time__day", "user_signups"], "sql_type": "SqlSelectStatementNode"}, {"id": "cao_2", "type": "CombineAggregatedOutputsNode", "description": "Combine Aggregated Outputs", "parents": ["cm_7", "cm_8"], "cte": false, "columns": ["user__region", "user__vip_flag", "metric_time__day", "order_lines", "user_signups"], "sql_type": "SqlSelectStatementNode"}, {"id": "cm_9", "type": "ComputeMetricsNode", "description": "Compute Metrics via Expressions", "parents": ["cao_2"], "cte": true, "columns": ["user__region", "user__vip_flag", "metric_time__day", "orders_per_signup"], "sql_type": "SqlSelectStatementNode"}, {"id": "cm_10", "type": "ComputeMetricsNode", "description": "Compute Metrics via Expressions", "parents": ["cm_9"], "cte": false, "columns": ["user__region", "user__vip_flag", "metric_time__day", "signup_index"], "sql_type": "SqlSelectStatementNode"}, {"id": "ctr_8", "type": "ConstrainTimeRangeNode", "description": "Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]", "parents": ["sma_10001"], "cte": false, "columns": ["__calendar_order_lines", "__gross_revenue", "__order_lines", "__units_sold", "order_status", "sales_channel", "order_line__order_status", "order_line__sales_channel", "ordered_on__day", "ordered_on__week", "ordered_on__month", "ordered_on__quarter", "ordered_on__year", "ordered_on__extract_year", "ordered_on__extract_quarter", "ordered_on__extract_month", "ordered_on__extract_day", "ordered_on__extract_dow", "ordered_on__extract_doy", "order_line__ordered_on__day", "order_line__ordered_on__week", "order_line__ordered_on__month", "order_line__ordered_on__quarter", "order_line__ordered_on__year", "order_line__ordered_on__extract_year", "order_line__ordered_on__extract_quarter", "order_line__ordered_on__extract_month", "order_line__ordered_on__extract_day", "order_line__ordered_on__extract_dow", "order_line__ordered_on__extract_doy", "metric_time__day", "metric_time__week", "metric_time__month", "metric_time__quarter", "metric_time__year", "metric_time__extract_year", "metric_time__extract_quarter", "metric_time__extract_month", "metric_time__extract_day", "metric_time__extract_dow", "metric_time__extract_doy", "order_line", "user", "product", "store", "order_line__user", "order_line__product", "order_line__store"], "sql_type": "SqlSelectStatementNode"}, {"id": "pfe_19", "type": "SelectorNode", "description": "Select: ['region', 'vip_flag', 'user']", "parents": ["sma_10002"], "cte": false, "columns": ["region", "vip_flag", "user"], "sql_type": "SqlSelectStatementNode"}, {"id": "jso_5", "type": "JoinOnEntitiesNode", "description": "Join Standard Outputs", "parents": ["ctr_8", "pfe_19"], "cte": false, "columns": ["__calendar_order_lines", "__gross_revenue", "__order_lines", "__units_sold", "order_status", "sales_channel", "order_line__order_status", "order_line__sales_channel", "user__region", "user__vip_flag", "ordered_on__day", "ordered_on__week", "ordered_on__month", "ordered_on__quarter", "ordered_on__year", "ordered_on__extract_year", "ordered_on__extract_quarter", "ordered_on__extract_month", "ordered_on__extract_day", "ordered_on__extract_dow", "ordered_on__extract_doy", "order_line__ordered_on__day", "order_line__ordered_on__week", "order_line__ordered_on__month", "order_line__ordered_on__quarter", "order_line__ordered_on__year", "order_line__ordered_on__extract_year", "order_line__ordered_on__extract_quarter", "order_line__ordered_on__extract_month", "order_line__ordered_on__extract_day", "order_line__ordered_on__extract_dow", "order_line__ordered_on__extract_doy", "metric_time__day", "metric_time__week", "metric_time__month", "metric_time__quarter", "metric_time__year", "metric_time__extract_year", "metric_time__extract_quarter", "metric_time__extract_month", "metric_time__extract_day", "metric_time__extract_dow", "metric_time__extract_doy", "order_line", "user", "product", "store", "order_line__user", "order_line__product", "order_line__store"], "sql_type": "SqlSelectStatementNode"}, {"id": "pfe_20", "type": "SelectorNode", "description": "Select: ['__gross_revenue', '__units_sold', '__order_lines', 'user__region', 'user__vip_flag', 'metric_time__day']", "parents": ["jso_5"], "cte": false, "columns": ["__gross_revenue", "__order_lines", "__units_sold", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "wcc_7", "type": "WhereFilterNode", "description": "Filter Output with WHERE", "parents": ["pfe_20"], "cte": false, "columns": ["__gross_revenue", "__order_lines", "__units_sold", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "pfe_21", "type": "SelectorNode", "description": "Select: ['__gross_revenue', '__units_sold', '__order_lines', 'user__region', 'user__vip_flag', 'metric_time__day']", "parents": ["wcc_7"], "cte": false, "columns": ["__gross_revenue", "__order_lines", "__units_sold", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "am_6", "type": "AggregateSimpleMetricInputsNode", "description": "Aggregate Inputs for Simple Metrics", "parents": ["pfe_21"], "cte": false, "columns": ["__gross_revenue", "__order_lines", "__units_sold", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "cm_15", "type": "ComputeMetricsNode", "description": "Compute Metrics via Expressions", "parents": ["am_6"], "cte": false, "columns": ["user__region", "user__vip_flag", "metric_time__day", "gross_revenue", "units_sold", "order_lines"], "sql_type": "SqlSelectStatementNode"}, {"id": "ctr_4", "type": "ConstrainTimeRangeNode", "description": "Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]", "parents": ["sma_10001"], "cte": false, "columns": ["__calendar_order_lines", "__gross_revenue", "__order_lines", "__units_sold", "order_status", "sales_channel", "order_line__order_status", "order_line__sales_channel", "ordered_on__day", "ordered_on__week", "ordered_on__month", "ordered_on__quarter", "ordered_on__year", "ordered_on__extract_year", "ordered_on__extract_quarter", "ordered_on__extract_month", "ordered_on__extract_day", "ordered_on__extract_dow", "ordered_on__extract_doy", "order_line__ordered_on__day", "order_line__ordered_on__week", "order_line__ordered_on__month", "order_line__ordered_on__quarter", "order_line__ordered_on__year", "order_line__ordered_on__extract_year", "order_line__ordered_on__extract_quarter", "order_line__ordered_on__extract_month", "order_line__ordered_on__extract_day", "order_line__ordered_on__extract_dow", "order_line__ordered_on__extract_doy", "metric_time__day", "metric_time__week", "metric_time__month", "metric_time__quarter", "metric_time__year", "metric_time__extract_year", "metric_time__extract_quarter", "metric_time__extract_month", "metric_time__extract_day", "metric_time__extract_dow", "metric_time__extract_doy", "order_line", "user", "product", "store", "order_line__user", "order_line__product", "order_line__store"], "sql_type": "SqlSelectStatementNode"}, {"id": "pfe_11", "type": "SelectorNode", "description": "Select: ['region', 'vip_flag', 'user']", "parents": ["sma_10002"], "cte": false, "columns": ["region", "vip_flag", "user"], "sql_type": "SqlSelectStatementNode"}, {"id": "jso_3", "type": "JoinOnEntitiesNode", "description": "Join Standard Outputs", "parents": ["ctr_4", "pfe_11"], "cte": false, "columns": ["__calendar_order_lines", "__gross_revenue", "__order_lines", "__units_sold", "order_status", "sales_channel", "order_line__order_status", "order_line__sales_channel", "user__region", "user__vip_flag", "ordered_on__day", "ordered_on__week", "ordered_on__month", "ordered_on__quarter", "ordered_on__year", "ordered_on__extract_year", "ordered_on__extract_quarter", "ordered_on__extract_month", "ordered_on__extract_day", "ordered_on__extract_dow", "ordered_on__extract_doy", "order_line__ordered_on__day", "order_line__ordered_on__week", "order_line__ordered_on__month", "order_line__ordered_on__quarter", "order_line__ordered_on__year", "order_line__ordered_on__extract_year", "order_line__ordered_on__extract_quarter", "order_line__ordered_on__extract_month", "order_line__ordered_on__extract_day", "order_line__ordered_on__extract_dow", "order_line__ordered_on__extract_doy", "metric_time__day", "metric_time__week", "metric_time__month", "metric_time__quarter", "metric_time__year", "metric_time__extract_year", "metric_time__extract_quarter", "metric_time__extract_month", "metric_time__extract_day", "metric_time__extract_dow", "metric_time__extract_doy", "order_line", "user", "product", "store", "order_line__user", "order_line__product", "order_line__store"], "sql_type": "SqlSelectStatementNode"}, {"id": "pfe_12", "type": "SelectorNode", "description": "Select: ['__calendar_order_lines', 'user__region', 'user__vip_flag', 'metric_time__day']", "parents": ["jso_3"], "cte": false, "columns": ["__calendar_order_lines", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "wcc_4", "type": "WhereFilterNode", "description": "Filter Output with WHERE", "parents": ["pfe_12"], "cte": false, "columns": ["__calendar_order_lines", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "pfe_13", "type": "SelectorNode", "description": "Select: ['__calendar_order_lines', 'user__region', 'user__vip_flag', 'metric_time__day']", "parents": ["wcc_4"], "cte": false, "columns": ["__calendar_order_lines", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "am_4", "type": "AggregateSimpleMetricInputsNode", "description": "Aggregate Inputs for Simple Metrics", "parents": ["pfe_13"], "cte": false, "columns": ["__calendar_order_lines", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "rss_10000", "type": "ReadSqlSourceNode", "description": "Read From SqlDataSet()", "parents": [], "cte": false, "columns": ["ds__day", "ds__week", "ds__month", "ds__quarter", "ds__year", "ds__extract_year", "ds__extract_quarter", "ds__extract_month", "ds__extract_day", "ds__extract_dow", "ds__extract_doy"], "sql_type": "SqlSelectStatementNode"}, {"id": "as_0", "type": "AliasSpecsNode", "description": "Change Column Aliases", "parents": ["rss_10000"], "cte": false, "columns": ["metric_time__day", "ds__week", "ds__month", "ds__quarter", "ds__year", "ds__extract_year", "ds__extract_quarter", "ds__extract_month", "ds__extract_day", "ds__extract_dow", "ds__extract_doy"], "sql_type": "SqlSelectStatementNode"}, {"id": "pfe_14", "type": "SelectorNode", "description": "Select: ['metric_time__day']", "parents": ["as_0"], "cte": false, "columns": ["metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "ctr_5", "type": "ConstrainTimeRangeNode", "description": "Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]", "parents": ["pfe_14"], "cte": false, "columns": ["metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "pfe_15", "type": "SelectorNode", "description": "Select: ['metric_time__day']", "parents": ["ctr_5"], "cte": false, "columns": ["metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "jts_0", "type": "JoinToTimeSpineNode", "description": "Join to Time Spine Dataset", "parents": ["am_4", "pfe_15"], "cte": false, "columns": ["__calendar_order_lines", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "ctr_6", "type": "ConstrainTimeRangeNode", "description": "Constrain Time Range to [2024-01-01T00:00:00, 2024-01-07T00:00:00]", "parents": ["jts_0"], "cte": false, "columns": ["__calendar_order_lines", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "wcc_5", "type": "WhereFilterNode", "description": "Filter Output with WHERE", "parents": ["ctr_6"], "cte": false, "columns": ["__calendar_order_lines", "user__region", "user__vip_flag", "metric_time__day"], "sql_type": "SqlSelectStatementNode"}, {"id": "cm_13", "type": "ComputeMetricsNode", "description": "Compute Metrics via Expressions", "parents": ["wcc_5"], "cte": false, "columns": ["user__region", "user__vip_flag", "metric_time__day", "calendar_order_lines"], "sql_type": "SqlSelectStatementNode"}, {"id": "cao_3", "type": "CombineAggregatedOutputsNode", "description": "Combine Aggregated Outputs", "parents": ["cm_10", "cm_9", "cm_15", "cm_8", "cm_13"], "cte": false, "columns": ["user__region", "user__vip_flag", "metric_time__day", "signup_index", "orders_per_signup", "gross_revenue", "units_sold", "order_lines", "user_signups", "calendar_order_lines"], "sql_type": "SqlSelectStatementNode"}, {"id": "obl_1", "type": "OrderByLimitNode", "description": "Order By ['metric_time__day', 'gross_revenue', 'user__region'] Limit 20", "parents": ["cao_3"], "cte": false, "columns": ["user__region", "user__vip_flag", "metric_time__day", "signup_index", "orders_per_signup", "gross_revenue", "units_sold", "order_lines", "user_signups", "calendar_order_lines"], "sql_type": "SqlSelectStatementNode"}, {"id": "wrd_1", "type": "WriteToResultDataTableNode", "description": "Write to DataTable", "parents": ["obl_1"], "cte": false, "columns": ["user__region", "user__vip_flag", "metric_time__day", "signup_index", "orders_per_signup", "gross_revenue", "units_sold", "order_lines", "user_signups", "calendar_order_lines"], "sql_type": "SqlSelectStatementNode"}];let w=1050;function zoom(f){w*=f;document.querySelectorAll('svg').forEach(s=>s.style.width=w+'px')}document.querySelectorAll('.node').forEach(el=>el.onclick=()=>{document.querySelectorAll('.selected').forEach(e=>e.classList.remove('selected'));const id=el.dataset.node;document.querySelectorAll('[data-node="'+id+'"]').forEach(e=>e.classList.add('selected'));const n=nodes.find(n=>n.id===id);document.querySelector('#detail').textContent=id+' | '+n.type+'\n'+n.description+'\n上游: '+n.parents.join(', ')+'\nInstanceSet ('+n.columns.length+' 项):\n'+n.columns.join(', ')});const panes=[...document.querySelectorAll('.pane')];panes.forEach((p,i)=>p.addEventListener('scroll',()=>{const q=panes[1-i];if(Math.abs(q.scrollTop-p.scrollTop)>1)q.scrollTop=p.scrollTop;if(Math.abs(q.scrollLeft-p.scrollLeft)>1)q.scrollLeft=p.scrollLeft}));</script>
