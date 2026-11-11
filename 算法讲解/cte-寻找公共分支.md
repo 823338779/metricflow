@@ -205,3 +205,7 @@ flowchart TD
 - 同文件：`_FindLargestCommonBranchesVisitor._default_handler()`，观察命中公共节点时的提前返回。
 - 同文件：`find_common_branches()`，观察每轮起点与累计结果的区别。
 - `../metricflow/plan_conversion/to_sql_plan/dataflow_to_sql.py`：`_get_nodes_to_convert_to_cte()`，观察分析结果怎样交给 SQL 转换。
+
+## 后续讨论
+
+参见 [多轮查找与出度法讨论](cte-多轮查找与出度法讨论.md)：补充未截断时与直接使用者数法的关系、十轮上限反例，以及可独立打开的多轮示意 SVG。case10 节点编号和轮次为历史运行观察，本次云端仅静态核对，未重跑。

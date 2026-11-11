@@ -293,6 +293,7 @@ class MetadataInstance(MdoInstance[MetadataSpec], SerializableDataclass):  # noq
 TransformOutputT = TypeVar("TransformOutputT")
 
 
+# 泛型转换接口：实现可返回筛选后的实例集、改列关联后的实例集或 SELECT 表达式集合，不处理数据行。
 class InstanceSetTransform(Generic[TransformOutputT], ABC):
     """Function to use for transforming instance sets.
 
@@ -315,6 +316,7 @@ class InstanceSet(SerializableDataclass):
     每个数据流节点的输出列清单；SQL 转换时按这些 Instance 决定选列和列名。
     """
 
+    # 这里只记录语义字段元数据（spec、来源和列关联），不是数据库记录；一个实例可以关联多列。
     # 源侧逐行输入值，例如 __bookings；聚合节点消费它们，不能当最终指标直接输出。
     simple_metric_input_instances: Tuple[SimpleMetricInputInstance, ...] = ()
     # 当前结果实际具备的维度列；JOIN 规划与 GROUP BY 构造会读取其 Spec 和列关联。
@@ -463,6 +465,7 @@ class InstanceVisitor(Generic[VisitorOutputT], ABC):
 
 
 @dataclass
+# 按实例类型装入各自列表再形成 tuple；不是 SQL GROUP BY，不聚合、去重或合并同语义字段。
 class _GroupInstanceByTypeVisitor(InstanceVisitor[None]):
     """Group instances by type into an `InstanceSet`."""
 

@@ -69,6 +69,7 @@ class CreateSelectColumnsResult(Mergeable):
         return self.select_column_set.columns_in_default_order
 
 
+# 从当前语义实例生成 SELECT 表达式，并非查询数据行或分析下游哪些列最终会被使用。
 class CreateSelectColumnsForInstances(InstanceSetTransform[CreateSelectColumnsResult]):
     """Create select column expressions that will express all instances in the set.
 

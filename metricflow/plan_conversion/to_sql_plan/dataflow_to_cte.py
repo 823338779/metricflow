@@ -158,11 +158,15 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
                 f"This implies a bug that is generating a CTE for the same dataflow plan node multiple times."
             )
 
+        # 定义保存截至当前节点的完整 SQL（包括已有上游 WHERE），不是 InstanceSet 中的行数据。
+        # 不预收集下游筛选：case10 的 sma_10001 定义尚不含之后的日期、地区与 VIP 条件。
         cte_source = SqlCteNode.create(
             select_statement=select_from_subquery_dataset.sql_node,
             cte_alias=cte_alias,
         )
 
+        # select_columns 是读取 CTE 的全量当前语义列，不是 CTE 定义，也尚未按下游使用情况裁剪。
+        # 定义、读取列及语义实例一起缓存；实际列裁剪由后续 SQL 优化器完成。
         cte_generation_result = CteGenerationResult(
             source_dataflow_plan_node_id=node.node_id,
             cte_node=cte_source,

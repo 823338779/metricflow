@@ -350,6 +350,7 @@ class SemanticModelToDataSetConverter:
     ) -> Tuple[List[TimeDimensionInstance], List[SqlSelectColumn]]:
         time_dimension_instances: List[TimeDimensionInstance] = []
         select_columns: List[SqlSelectColumn] = []
+        # 时间截断粒度与 date-part 是不同语义：ordered_on__month 不等于 ordered_on__extract_month。
         # Add time dimensions with a larger granularity for ease in query resolution
         for time_granularity in TimeGranularity:
             if time_granularity.to_int() > defined_time_granularity.to_int():
@@ -468,6 +469,8 @@ class SemanticModelToDataSetConverter:
         for entity_link in SemanticModelHelper.entity_links_for_local_elements(semantic_model):
             possible_entity_links.append((entity_link,))
 
+        # 每条实体路径都展开同一组维度；case10 的 ordered_on 来自 ordered_at，路径为 () 与 (order_line,)。
+        # 各路径有 5 个时间粒度和 6 个日期部分，共 22 个时间实例；这是该模型配置，不是通用常数。
         # Handle dimensions
         conversion_results = [
             self._convert_dimensions(

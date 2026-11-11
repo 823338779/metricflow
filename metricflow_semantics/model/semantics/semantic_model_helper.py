@@ -50,6 +50,8 @@ class SemanticModelHelper:
         """Return the entity prefix that can be used to access dimensions defined in the semantic model."""
         primary_entity_reference = semantic_model.primary_entity_reference
 
+        # 收集本模型属性的访问入口：显式 primary_entity 和可链接类型 PRIMARY/UNIQUE/NATURAL。
+        # FOREIGN 不作本地属性前缀；这些实体路径不决定 metric_time，后者由聚合时间维度决定。
         possible_entity_links = set()
         if primary_entity_reference is not None:
             possible_entity_links.add(primary_entity_reference)

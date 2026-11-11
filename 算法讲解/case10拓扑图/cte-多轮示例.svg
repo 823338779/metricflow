@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="460" viewBox="0 0 880 460" role="img" aria-labelledby="title desc">
+<title id="title">CTE 多轮共享分支示意</title>
+<desc id="desc">输入流向使用者。S 输入 F；F 同时输入 C 和 H；C 和 H 都输入 A 和 B；A 和 B 输入 R。第一轮选 C、H，第二轮选 F。</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#64748b"/></marker></defs>
+<rect width="880" height="460" fill="#f8fafc"/>
+<g font-family="sans-serif" fill="#172554"><text x="32" y="38" font-size="24">CTE 多轮查找：第二轮才发现 F</text><text x="32" y="68" font-size="14">教学示意，不是 case10 运行快照。箭头：上游输入 → 下游使用者。</text></g>
+<path d="M102 180 L184 180" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M252 180 L354 110" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M252 180 L354 250" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M422 110 L534 110" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M422 110 L534 250" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M422 250 L534 110" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M422 250 L534 250" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M602 110 L714 180" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M602 250 L714 180" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<rect x="40" y="156" width="60" height="48" rx="10" fill="#fff" stroke="#475569"/><text x="70" y="187" font-family="sans-serif" text-anchor="middle" font-size="22" fill="#172554">S</text>
+<rect x="190" y="156" width="60" height="48" rx="10" fill="#dbeafe" stroke="#475569"/><text x="220" y="187" font-family="sans-serif" text-anchor="middle" font-size="22" fill="#172554">F</text>
+<rect x="360" y="86" width="60" height="48" rx="10" fill="#ede9fe" stroke="#475569"/><text x="390" y="117" font-family="sans-serif" text-anchor="middle" font-size="22" fill="#172554">C</text>
+<rect x="360" y="226" width="60" height="48" rx="10" fill="#ede9fe" stroke="#475569"/><text x="390" y="257" font-family="sans-serif" text-anchor="middle" font-size="22" fill="#172554">H</text>
+<rect x="540" y="86" width="60" height="48" rx="10" fill="#fff" stroke="#475569"/><text x="570" y="117" font-family="sans-serif" text-anchor="middle" font-size="22" fill="#172554">A</text>
+<rect x="540" y="226" width="60" height="48" rx="10" fill="#fff" stroke="#475569"/><text x="570" y="257" font-family="sans-serif" text-anchor="middle" font-size="22" fill="#172554">B</text>
+<rect x="720" y="156" width="60" height="48" rx="10" fill="#fff" stroke="#475569"/><text x="750" y="187" font-family="sans-serif" text-anchor="middle" font-size="22" fill="#172554">R</text>
+<g font-family="sans-serif" fill="#172554" font-size="16"><text x="32" y="332">第 1 轮：从 R 全路径计数；C、H 各 2 次，F、S 各 4 次。选 C、H。</text><text x="32" y="368">第 2 轮：从 C、H 共同重新计数；F、S 各 2 次。选 F。</text><text x="32" y="404">第 3 轮：从 F 重新计数；无重复，结束。累计 {C, H, F}。</text><text x="32" y="440" font-size="14">计数阶段不去重；筛选阶段沿每条路径在首个公共节点处停止。</text></g></svg>

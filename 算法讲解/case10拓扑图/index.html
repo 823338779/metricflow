@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Case10 · 静态学习对照</title>
+<style>body{margin:32px;background:#f8fafc;color:#172033;font:16px/1.7 system-ui}h1{font-size:28px}aside{padding:16px;background:#fff7df;border-left:4px solid #b7791f}section{display:grid;grid-template-columns:1fr 1fr;gap:20px}article{background:white;border:1px solid #dbe3ed;border-radius:12px;padding:16px}img{width:100%;min-width:540px}.viewport{overflow:auto}a{color:#1d4ed8}@media(max-width:900px){section{grid-template-columns:1fr}}</style>
+<h1>Case10：数据流与 SQL 转换结果</h1><aside>局部教学示意，不是最新 develop 的完整执行快照。节点 ID 和顶层连接来自分享对话；没有原始 48 节点 DAG、77 节点 SQL 对象图或最终 SQL。没有运行 explain、构建或测试。</aside>
+<p>左边看“输入如何被使用”，右边看“每个数据流节点转换结果的概念”。右边的连线仍沿用左图，<strong>不是 SqlDataSet 的父对象引用</strong>。两图同位置便于对照，不能据此推断 SQL 节点一一对应。</p>
+<section><article><h2>数据流局部</h2><div class="viewport"><img src="dataflow-top-level.svg" alt="case10 顶层历史数据流局部示意"></div></article><article><h2>转换结果投影</h2><div class="viewport"><img src="dataset-projection.svg" alt="沿用数据流布局的 SqlDataSet 概念投影"></div></article></section>
+<h2>真实 SQL 对象应该怎样读？</h2><p>对象引用方向与上图相反：下游 SELECT → FROM / JOIN 输入。CTE 表名引用与直接对象引用必须分开。</p><article><img style="max-width:1000px" src="sql-reference-concept.svg" alt="SQL 对象引用与 CTE 名称引用概念示意"></article>
+<p><a href="sql-node说明.md">来源、限制及源码阅读顺序</a> · <a href="historical-top-level.json">局部历史节点数据</a></p></html>

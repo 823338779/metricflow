@@ -1,0 +1,73 @@
+{
+  "status": "historical_partial_not_runtime_snapshot",
+  "source": "https://chatgpt.com/s/cx_6af43bc147408191a6f6da867f93b2a3",
+  "nodes": [
+    {
+      "historical_id": "wrd_1",
+      "meaning": "输出投影"
+    },
+    {
+      "historical_id": "obl_1",
+      "meaning": "排序 / LIMIT 20"
+    },
+    {
+      "historical_id": "cao_3",
+      "meaning": "合并指标分支"
+    },
+    {
+      "historical_id": "cm_10",
+      "meaning": "signup_index"
+    },
+    {
+      "historical_id": "cm_9",
+      "meaning": "orders_per_signup"
+    },
+    {
+      "historical_id": "cm_15",
+      "meaning": "gross_revenue / units_sold / order_lines"
+    },
+    {
+      "historical_id": "cm_8",
+      "meaning": "user_signups"
+    },
+    {
+      "historical_id": "cm_13",
+      "meaning": "calendar_order_lines"
+    }
+  ],
+  "edges": [
+    {
+      "input": "obl_1",
+      "consumer": "wrd_1"
+    },
+    {
+      "input": "cao_3",
+      "consumer": "obl_1"
+    },
+    {
+      "input": "cm_10",
+      "consumer": "cao_3"
+    },
+    {
+      "input": "cm_9",
+      "consumer": "cao_3"
+    },
+    {
+      "input": "cm_15",
+      "consumer": "cao_3"
+    },
+    {
+      "input": "cm_8",
+      "consumer": "cao_3"
+    },
+    {
+      "input": "cm_13",
+      "consumer": "cao_3"
+    },
+    {
+      "input": "cm_9",
+      "consumer": "cm_10"
+    }
+  ],
+  "omitted": "All upstream branches; actual SQL objects and output column metadata unavailable"
+}

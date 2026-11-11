@@ -36,6 +36,8 @@ class DataflowPlanAnalyzer:
         all_common_branches: MutableOrderedSet[DataflowPlanNode] = MutableOrderedSet()
         branch_roots_to_scan: OrderedSet[DataflowPlanNode] = MutableOrderedSet([dataflow_plan.sink_node])
 
+        # 十轮是分析保护上限，不是 SQL 嵌套深度；截断只可能少提取共享 CTE，不会丢失计算。
+        # 退出条件是本轮未选中分支，不是累计集合没有新增；每轮共同起点使用新的计数器。
         for _ in range(DataflowPlanAnalyzer.MAX_COMMON_BRANCH_ITERATIONS):
             largest_common_branches = DataflowPlanAnalyzer._find_largest_common_branches(branch_roots_to_scan)
             # No more common branches in the recursive search.

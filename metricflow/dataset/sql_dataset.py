@@ -47,11 +47,13 @@ class SqlDataSet(DataSet):
         # 非标准 SELECT 形态的 SQL 计划节点；与 _sql_select_node 二选一，由 sql_node 统一暴露。
         self._sql_node = sql_node
         self.pending_output_value_mapping = pending_output_value_mapping
+        # 两种 SQL 参数必须恰有一个；SqlDataSet 不保存父 SqlDataSet 指针，也不是实际查询结果行。
         assert_exactly_one_arg_set(sql_select_node=sql_select_node, sql_node=sql_node)
         super().__init__(instance_set=instance_set)
 
     @property
     def sql_node(self) -> SqlPlanNode:  # noqa: D102
+        # 返回构造时已有的 SQL 对象，不会延迟生成 SQL；FROM/JOIN 的上游引用保存在 SQL 节点中。
         node_to_return = self._sql_select_node or self._sql_node
         if node_to_return is None:
             raise RuntimeError(

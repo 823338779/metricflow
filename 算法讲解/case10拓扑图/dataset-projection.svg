@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 650" role="img">
+<title>SqlDataSet 按数据流节点排列的抽象投影</title>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="#64748b"/></marker></defs>
+<rect width="1180" height="650" fill="#f8fafc"/>
+<path d="M580 185 L580 125" stroke="#64748b" fill="none" marker-end="url(#arrow)"/>
+<path d="M580 295 L580 235" stroke="#64748b" fill="none" marker-end="url(#arrow)"/>
+<path d="M140 435 L580 345" stroke="#64748b" fill="none" marker-end="url(#arrow)"/>
+<path d="M360 555 L580 345" stroke="#64748b" fill="none" marker-end="url(#arrow)"/>
+<path d="M560 435 L580 345" stroke="#64748b" fill="none" marker-end="url(#arrow)"/>
+<path d="M800 435 L580 345" stroke="#64748b" fill="none" marker-end="url(#arrow)"/>
+<path d="M1020 435 L580 345" stroke="#64748b" fill="none" marker-end="url(#arrow)"/>
+<path d="M360 555 L140 485" stroke="#64748b" fill="none" marker-end="url(#arrow)"/>
+<g id="wrd_1"><rect x="480" y="40" width="220" height="80" rx="10" fill="white" stroke="#2563eb"/><text x="590" y="64" text-anchor="middle" font-family="sans-serif" font-size="15">wrd_1 的转换结果</text>
+<text x="590" y="85" text-anchor="middle" font-family="sans-serif" font-size="11">输出投影</text>
+<text x="590" y="105" text-anchor="middle" font-family="sans-serif" font-size="11">InstanceSet + SQL 结构（抽象）</text></g>
+<g id="obl_1"><rect x="480" y="150" width="220" height="80" rx="10" fill="white" stroke="#2563eb"/><text x="590" y="174" text-anchor="middle" font-family="sans-serif" font-size="15">obl_1 的转换结果</text>
+<text x="590" y="195" text-anchor="middle" font-family="sans-serif" font-size="11">排序 / LIMIT 20</text>
+<text x="590" y="215" text-anchor="middle" font-family="sans-serif" font-size="11">InstanceSet + SQL 结构（抽象）</text></g>
+<g id="cao_3"><rect x="480" y="260" width="220" height="80" rx="10" fill="white" stroke="#2563eb"/><text x="590" y="284" text-anchor="middle" font-family="sans-serif" font-size="15">cao_3 的转换结果</text>
+<text x="590" y="305" text-anchor="middle" font-family="sans-serif" font-size="11">合并指标分支</text>
+<text x="590" y="325" text-anchor="middle" font-family="sans-serif" font-size="11">InstanceSet + SQL 结构（抽象）</text></g>
+<g id="cm_10"><rect x="40" y="400" width="220" height="80" rx="10" fill="white" stroke="#2563eb"/><text x="150" y="424" text-anchor="middle" font-family="sans-serif" font-size="15">cm_10 的转换结果</text>
+<text x="150" y="445" text-anchor="middle" font-family="sans-serif" font-size="11">signup_index</text>
+<text x="150" y="465" text-anchor="middle" font-family="sans-serif" font-size="11">InstanceSet + SQL 结构（抽象）</text></g>
+<g id="cm_9"><rect x="260" y="520" width="220" height="80" rx="10" fill="white" stroke="#2563eb"/><text x="370" y="544" text-anchor="middle" font-family="sans-serif" font-size="15">cm_9 的转换结果</text>
+<text x="370" y="565" text-anchor="middle" font-family="sans-serif" font-size="11">orders_per_signup</text>
+<text x="370" y="585" text-anchor="middle" font-family="sans-serif" font-size="11">InstanceSet + SQL 结构（抽象）</text></g>
+<g id="cm_15"><rect x="460" y="400" width="220" height="80" rx="10" fill="white" stroke="#2563eb"/><text x="570" y="424" text-anchor="middle" font-family="sans-serif" font-size="15">cm_15 的转换结果</text>
+<text x="570" y="445" text-anchor="middle" font-family="sans-serif" font-size="11">gross_revenue / units_sold / order_lines</text>
+<text x="570" y="465" text-anchor="middle" font-family="sans-serif" font-size="11">InstanceSet + SQL 结构（抽象）</text></g>
+<g id="cm_8"><rect x="700" y="400" width="220" height="80" rx="10" fill="white" stroke="#2563eb"/><text x="810" y="424" text-anchor="middle" font-family="sans-serif" font-size="15">cm_8 的转换结果</text>
+<text x="810" y="445" text-anchor="middle" font-family="sans-serif" font-size="11">user_signups</text>
+<text x="810" y="465" text-anchor="middle" font-family="sans-serif" font-size="11">InstanceSet + SQL 结构（抽象）</text></g>
+<g id="cm_13"><rect x="920" y="400" width="220" height="80" rx="10" fill="white" stroke="#2563eb"/><text x="1030" y="424" text-anchor="middle" font-family="sans-serif" font-size="15">cm_13 的转换结果</text>
+<text x="1030" y="445" text-anchor="middle" font-family="sans-serif" font-size="11">calendar_order_lines</text>
+<text x="1030" y="465" text-anchor="middle" font-family="sans-serif" font-size="11">InstanceSet + SQL 结构（抽象）</text></g>
+<text x="30" y="625" font-family="sans-serif" font-size="16">局部教学示意，非当前执行快照。箭头：输入 → 使用者。ID 来自分享对话。</text></svg>

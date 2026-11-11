@@ -180,6 +180,8 @@ class DataflowToSqlPlanConverter:
     ) -> ConvertToSqlPlanResult:
         """Helper method to convert using specific options. Main use case are tests."""
         # Both CTE and subquery lowering must keep the display boundary immediately before the sink.
+        # pending_nodes 是待检查工作栈，visited 去重；这里只沿 sink 可达的上游校验维值映射边界。
+        # 此遍历不生成 SQL，也不扫描与本次输出无关的节点；真正转换在下面的 Visitor 中进行。
         pending_nodes = [dataflow_plan_node]
         visited: set[DataflowPlanNode] = set()
         while pending_nodes:

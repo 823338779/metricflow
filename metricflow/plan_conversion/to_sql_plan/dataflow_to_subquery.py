@@ -220,6 +220,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         访问一个 Dataflow 节点并生成其 SqlDataSet；访问父节点时递归调用此方法。
         """
+        # 缓存的是转换结果包，而非给 Dataflow 节点添加 SQL 字段；再次读取会复制 SQL 节点。
+        # 数据流节点数不等于最终子查询数：CTE 引用与后续优化会改变 SQL 结构，InstanceSet 可复用。
         if node not in self._node_to_output_data_set:
             result = node.accept(self)
             self._node_to_output_data_set[node] = result
@@ -1254,6 +1256,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         # Find which simple-metric inputs have an aggregation time dimension that is the same as the one specified in the node.
         # Only these simple-metric inputs will be in the output data set.
+        # case10 的 ordered_on 匹配 order_lines、gross_revenue、units_sold、calendar_order_lines。
+        # 这里只保留输入实例，尚未聚合，也还没有新增 metric_time。
         output_simple_metric_input_instances = []
         for simple_metric_input_instance in input_data_set.instance_set.simple_metric_input_instances:
             simple_metric_input = self._manifest_object_lookup.simple_metric_name_to_input[
@@ -1265,6 +1269,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 output_simple_metric_input_instances.append(simple_metric_input_instance)
 
         # Find time dimension instances that refer to the same dimension as the one specified in the node.
+        # 仅本地 ordered_on 可生成 metric_time；order_line 实体前缀表示访问路径，不决定聚合日期。
         matching_time_dimension_instances: List[TimeDimensionInstance] = []
         for time_dimension_instance in input_data_set.instance_set.time_dimension_instances:
             # The specification for the time dimension to use for aggregation is the local one.
@@ -1275,7 +1280,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 matching_time_dimension_instances.append(time_dimension_instance)
 
         output_time_dimension_instances: List[TimeDimensionInstance] = []
+        # 保留全部输入时间实例；上面的匹配不是删列。case10 的两条路径共 22 项仍在输出中。
         output_time_dimension_instances.extend(input_data_set.instance_set.time_dimension_instances)
+        # 后续追加 metric_time，并记录输出列到输入列的映射，例如 metric_time__day -> ordered_on__day。
         output_column_to_input_column: OrderedDict[str, str] = OrderedDict()
 
         # For those matching time dimension instances, create the analog metric time dimension instances for the output.
@@ -1305,6 +1312,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             entity_instances=input_data_set.instance_set.entity_instances,
             metric_instances=input_data_set.instance_set.metric_instances,
         )
+        # 按相同 resolver 对齐输出语义实例与 SELECT 别名，不改变粒度或筛选；已有名称也可能不变。
         output_instance_set = ChangeAssociatedColumns(self._column_association_resolver).transform(output_instance_set)
 
         from_data_set_alias = self._next_unique_table_alias()
