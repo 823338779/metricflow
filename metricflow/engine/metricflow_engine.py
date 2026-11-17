@@ -4,7 +4,7 @@ import datetime
 import logging
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Sequence, Set
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Optional
 
@@ -30,6 +30,7 @@ from metricflow_semantics.protocols.query_parameter import (
     OrderByQueryParameter,
 )
 from metricflow_semantics.query.query_parser import MetricFlowQueryParser
+from metricflow_semantics.specs.bound_group_by_parameter import BoundGroupByInput
 from metricflow_semantics.specs.column_assoc import ColumnAssociationResolver
 from metricflow_semantics.specs.dunder_column_association_resolver import DunderColumnAssociationResolver
 from metricflow_semantics.specs.query_param_implementations import SavedQueryParameter
@@ -151,6 +152,7 @@ class MetricFlowQueryRequest:
     metrics: Metric objects to query.
     group_by_names: Names of the dimensions and entities to query.
     group_by: Dimension or entity objects to query.
+    bound_group_by: Ordered shared and per-metric group-by inputs for a bound query.
     limit: Limit the result to this many rows.
     time_constraint_start: Get data for the start of this time range.
     time_constraint_end: Get data for the end of this time range.
@@ -183,6 +185,8 @@ class MetricFlowQueryRequest:
     dataflow_plan_optimizations: frozenset[DataflowPlanOptimization]
     query_type: MetricFlowQueryType
     output_column_order_mode: OutputColumnOrderMode
+    # Keep request representations stable for release-validation query IDs.
+    bound_group_by: tuple[BoundGroupByInput, ...] | None = field(default=None, repr=False)
 
     @staticmethod
     def create(  # noqa: D102
@@ -204,6 +208,7 @@ class MetricFlowQueryRequest:
         min_max_only: bool = False,
         apply_group_by: bool = True,
         output_column_order_mode: Optional[OutputColumnOrderMode] = None,
+        bound_group_by: Sequence[BoundGroupByInput] | None = None,
     ) -> MetricFlowQueryRequest:
         # 先保存用户输入并补齐默认选项；此时还没有查 manifest，也没有生成 SQL。
         return MetricFlowQueryRequest(
@@ -231,6 +236,7 @@ class MetricFlowQueryRequest:
             output_column_order_mode=output_column_order_mode
             if output_column_order_mode is not None
             else OutputColumnOrderMode.LEGACY_TYPE_GROUPED,
+            bound_group_by=tuple(bound_group_by) if bound_group_by is not None else None,
         )
 
     def with_request_id(self, request_id: MetricFlowRequestId) -> MetricFlowQueryRequest:  # noqa: D102
@@ -253,6 +259,7 @@ class MetricFlowQueryRequest:
             dataflow_plan_optimizations=self.dataflow_plan_optimizations,
             query_type=self.query_type,
             output_column_order_mode=self.output_column_order_mode,
+            bound_group_by=self.bound_group_by,
         )
 
 
