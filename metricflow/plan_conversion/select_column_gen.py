@@ -28,6 +28,7 @@ class SelectColumnSet(Mergeable):
     entity_columns: AnyLengthTuple[SqlSelectColumn]
     group_by_metric_columns: AnyLengthTuple[SqlSelectColumn]
     metadata_columns: AnyLengthTuple[SqlSelectColumn]
+    bound_output_key_columns: AnyLengthTuple[SqlSelectColumn] = ()
 
     @staticmethod
     def create(  # noqa: D102
@@ -38,6 +39,7 @@ class SelectColumnSet(Mergeable):
         entity_columns: Iterable[SqlSelectColumn] = (),
         group_by_metric_columns: Iterable[SqlSelectColumn] = (),
         metadata_columns: Iterable[SqlSelectColumn] = (),
+        bound_output_key_columns: Iterable[SqlSelectColumn] = (),
     ) -> SelectColumnSet:
         metric_columns = tuple(metric_columns)
         simple_metric_input_columns = tuple(simple_metric_input_columns)
@@ -55,6 +57,7 @@ class SelectColumnSet(Mergeable):
             entity_columns=tuple(entity_columns),
             group_by_metric_columns=tuple(group_by_metric_columns),
             metadata_columns=tuple(metadata_columns),
+            bound_output_key_columns=tuple(bound_output_key_columns),
         )
 
     @cached_property
@@ -65,6 +68,7 @@ class SelectColumnSet(Mergeable):
             + self.entity_columns
             + self.dimension_columns
             + self.group_by_metric_columns
+            + self.bound_output_key_columns
             + self.metric_columns
             + self.simple_metric_input_columns
             + self.metadata_columns
@@ -81,6 +85,7 @@ class SelectColumnSet(Mergeable):
             entity_columns=self.entity_columns + other_set.entity_columns,
             group_by_metric_columns=self.group_by_metric_columns + other_set.group_by_metric_columns,
             metadata_columns=self.metadata_columns + other_set.metadata_columns,
+            bound_output_key_columns=self.bound_output_key_columns + other_set.bound_output_key_columns,
         )
 
     @classmethod

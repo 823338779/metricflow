@@ -153,6 +153,12 @@ class CreateSelectColumnsForInstances(InstanceSetTransform[CreateSelectColumnsRe
                 group_by_metric_cols.append(column)
                 spec_to_associated_columns[group_metric_instance.spec] = columns
 
+        bound_output_key_cols: list[SqlSelectColumn] = []
+        for instance in instance_set.bound_output_key_instances:
+            columns = self._make_sql_column_expression(instance)
+            bound_output_key_cols.extend(columns)
+            spec_to_associated_columns[instance.spec] = columns
+
         return CreateSelectColumnsResult.create(
             SelectColumnSet.create(
                 metric_columns=metric_cols,
@@ -162,6 +168,7 @@ class CreateSelectColumnsForInstances(InstanceSetTransform[CreateSelectColumnsRe
                 entity_columns=entity_cols,
                 group_by_metric_columns=group_by_metric_cols,
                 metadata_columns=metadata_cols,
+                bound_output_key_columns=bound_output_key_cols,
             ),
             spec_to_associated_columns_mapping=spec_to_associated_columns,
         )

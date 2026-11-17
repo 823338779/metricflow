@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Dict, List, Sequence, Tuple
 
+from metricflow_semantics.specs.bound_output_key_spec import BoundOutputKeySpec
 from metricflow_semantics.specs.dimension_spec import DimensionSpec
 from metricflow_semantics.specs.entity_spec import EntitySpec
 from metricflow_semantics.specs.group_by_metric_spec import GroupByMetricSpec
@@ -214,6 +215,10 @@ class _GroupSpecByTypeVisitor(InstanceSpecVisitor[None]):
 
     @override
     def visit_metric_spec(self, metric_spec: MetricSpec) -> None:
+        pass
+
+    @override
+    def visit_bound_output_key_spec(self, spec: BoundOutputKeySpec) -> None:
         pass
 
     @override

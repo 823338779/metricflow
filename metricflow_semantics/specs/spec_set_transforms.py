@@ -17,4 +17,5 @@ class ToElementNameSet(InstanceSpecSetTransform[Set[str]]):
             .union({x.element_name for x in spec_set.entity_specs})
             .union({x.element_name for x in spec_set.metric_specs})
             .union({x.element_name for x in spec_set.group_by_metric_specs})
+            .union({x.element_name for x in spec_set.bound_output_key_specs})
         )

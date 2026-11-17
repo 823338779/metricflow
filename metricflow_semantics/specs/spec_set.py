@@ -13,6 +13,7 @@ from typing_extensions import override
 from metricflow_semantic_interfaces.dataclass_serialization import SerializableDataclass
 
 if TYPE_CHECKING:
+    from metricflow_semantics.specs.bound_output_key_spec import BoundOutputKeySpec
     from metricflow_semantics.specs.dimension_spec import DimensionSpec
     from metricflow_semantics.specs.entity_spec import EntitySpec
     from metricflow_semantics.specs.group_by_metric_spec import GroupByMetricSpec
@@ -43,6 +44,8 @@ class InstanceSpecSet(Mergeable, SerializableDataclass):
     group_by_metric_specs: Tuple[GroupByMetricSpec, ...] = ()
     # 传递内部计算所需的附加语义项；一般不会成为用户最终 SELECT 的指标或维度列。
     metadata_specs: Tuple[MetadataSpec, ...] = ()
+    # Result-only keys do not participate in semantic source traversal.
+    bound_output_key_specs: Tuple[BoundOutputKeySpec, ...] = ()
 
     @override
     def merge(self, other: InstanceSpecSet) -> InstanceSpecSet:
@@ -54,6 +57,7 @@ class InstanceSpecSet(Mergeable, SerializableDataclass):
             group_by_metric_specs=self.group_by_metric_specs + other.group_by_metric_specs,
             time_dimension_specs=self.time_dimension_specs + other.time_dimension_specs,
             metadata_specs=self.metadata_specs + other.metadata_specs,
+            bound_output_key_specs=self.bound_output_key_specs + other.bound_output_key_specs,
         )
 
     @override
@@ -103,6 +107,7 @@ class InstanceSpecSet(Mergeable, SerializableDataclass):
             time_dimension_specs=tuple(time_dimension_specs_deduped),
             entity_specs=tuple(entity_specs_deduped),
             group_by_metric_specs=tuple(group_by_metric_specs_deduped),
+            bound_output_key_specs=tuple(dict.fromkeys(self.bound_output_key_specs)),
         )
 
     @property
@@ -125,6 +130,7 @@ class InstanceSpecSet(Mergeable, SerializableDataclass):
                 self.group_by_metric_specs,
                 self.metric_specs,
                 self.metadata_specs,
+                self.bound_output_key_specs,
             )
         )
 
@@ -169,6 +175,7 @@ class _GroupSpecByTypeVisitor(InstanceSpecVisitor[None]):
     time_dimension_specs: List[TimeDimensionSpec] = dataclasses.field(default_factory=list)
     group_by_metric_specs: List[GroupByMetricSpec] = dataclasses.field(default_factory=list)
     metadata_specs: List[MetadataSpec] = dataclasses.field(default_factory=list)
+    bound_output_key_specs: List[BoundOutputKeySpec] = dataclasses.field(default_factory=list)
 
     @override
     def visit_simple_metric_input_spec(self, spec: SimpleMetricInputSpec) -> None:
@@ -195,6 +202,10 @@ class _GroupSpecByTypeVisitor(InstanceSpecVisitor[None]):
         self.metric_specs.append(metric_spec)
 
     @override
+    def visit_bound_output_key_spec(self, spec: BoundOutputKeySpec) -> None:
+        self.bound_output_key_specs.append(spec)
+
+    @override
     def visit_metadata_spec(self, metadata_spec: MetadataSpec) -> None:
         self.metadata_specs.append(metadata_spec)
 
@@ -213,6 +224,7 @@ def group_specs_by_type(specs: Iterable[InstanceSpec]) -> InstanceSpecSet:
         time_dimension_specs=tuple(grouper.time_dimension_specs),
         group_by_metric_specs=tuple(grouper.group_by_metric_specs),
         metadata_specs=tuple(grouper.metadata_specs),
+        bound_output_key_specs=tuple(grouper.bound_output_key_specs),
     )
 
 

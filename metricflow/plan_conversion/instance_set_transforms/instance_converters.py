@@ -210,6 +210,7 @@ class FilterLinkableInstancesWithLeadingLink(InstanceSetTransform[InstanceSet]):
             group_by_metric_instances=filtered_group_by_metric_instances,
             metric_instances=instance_set.metric_instances,
             metadata_instances=instance_set.metadata_instances,
+            bound_output_key_instances=instance_set.bound_output_key_instances,
         )
         return output
 
@@ -289,6 +290,9 @@ class SelectElementsTransform(InstanceSetTransform[InstanceSet]):
             ),
             metric_instances=tuple(x for x in instance_set.metric_instances if self._should_pass(x.spec)),
             metadata_instances=tuple(x for x in instance_set.metadata_instances if self._should_pass(x.spec)),
+            bound_output_key_instances=tuple(
+                x for x in instance_set.bound_output_key_instances if self._should_pass(x.spec)
+            ),
         )
         return output
 
@@ -329,6 +333,7 @@ class ChangeSimpleMetricInputAggregationState(InstanceSetTransform[InstanceSet])
             group_by_metric_instances=instance_set.group_by_metric_instances,
             metric_instances=instance_set.metric_instances,
             metadata_instances=instance_set.metadata_instances,
+            bound_output_key_instances=instance_set.bound_output_key_instances,
         )
 
 
@@ -370,6 +375,7 @@ class UpdateSimpleMetricInputFillNullsWith(InstanceSetTransform[InstanceSet]):
             group_by_metric_instances=instance_set.group_by_metric_instances,
             metric_instances=instance_set.metric_instances,
             metadata_instances=instance_set.metadata_instances,
+            bound_output_key_instances=instance_set.bound_output_key_instances,
         )
 
 
@@ -420,6 +426,7 @@ class AliasAggregatedSimpleMetricInputs(InstanceSetTransform[InstanceSet]):
             group_by_metric_instances=instance_set.group_by_metric_instances,
             metric_instances=instance_set.metric_instances,
             metadata_instances=instance_set.metadata_instances,
+            bound_output_key_instances=instance_set.bound_output_key_instances,
         )
 
 
@@ -438,6 +445,7 @@ class AddMetrics(InstanceSetTransform[InstanceSet]):
             group_by_metric_instances=instance_set.group_by_metric_instances,
             metric_instances=instance_set.metric_instances + tuple(self._metric_instances),
             metadata_instances=instance_set.metadata_instances,
+            bound_output_key_instances=instance_set.bound_output_key_instances,
         )
 
 
@@ -456,6 +464,7 @@ class AddGroupByMetric(InstanceSetTransform[InstanceSet]):
             group_by_metric_instances=instance_set.group_by_metric_instances + (self._group_by_metric_instance,),
             metric_instances=instance_set.metric_instances,
             metadata_instances=instance_set.metadata_instances,
+            bound_output_key_instances=instance_set.bound_output_key_instances,
         )
 
 
@@ -471,6 +480,7 @@ class RemoveSimpleMetricInputTransform(InstanceSetTransform[InstanceSet]):
             group_by_metric_instances=instance_set.group_by_metric_instances,
             metric_instances=instance_set.metric_instances,
             metadata_instances=instance_set.metadata_instances,
+            bound_output_key_instances=instance_set.bound_output_key_instances,
         )
 
 
@@ -493,6 +503,7 @@ class RemoveMetrics(InstanceSetTransform[InstanceSet]):
                 if metric_instance.spec in self._retained_metric_specs
             ),
             metadata_instances=instance_set.metadata_instances,
+            bound_output_key_instances=instance_set.bound_output_key_instances,
         )
 
 
@@ -736,6 +747,10 @@ class ChangeAssociatedColumns(InstanceSetTransform[InstanceSet]):
             group_by_metric_instances=tuple(output_group_by_metric_instances),
             metric_instances=tuple(output_metric_instances),
             metadata_instances=tuple(output_metadata_instances),
+            bound_output_key_instances=tuple(
+                instance.with_new_spec(instance.spec, self._column_association_resolver)
+                for instance in instance_set.bound_output_key_instances
+            ),
         )
 
 
@@ -766,4 +781,5 @@ class AddMetadata(InstanceSetTransform[InstanceSet]):
             group_by_metric_instances=instance_set.group_by_metric_instances,
             metric_instances=instance_set.metric_instances,
             metadata_instances=instance_set.metadata_instances + tuple(self._metadata_instances),
+            bound_output_key_instances=instance_set.bound_output_key_instances,
         )

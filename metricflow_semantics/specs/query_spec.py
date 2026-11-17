@@ -9,6 +9,7 @@ from metricflow_semantics.filters.time_constraint import TimeRangeConstraint
 from metricflow_semantics.query.group_by_item.filter_spec_resolution.filter_spec_lookup import (
     FilterSpecResolutionLookUp,
 )
+from metricflow_semantics.specs.bound_query_spec import BoundQuerySpec
 from metricflow_semantics.specs.dimension_spec import DimensionSpec
 from metricflow_semantics.specs.entity_spec import EntitySpec
 from metricflow_semantics.specs.group_by_metric_spec import GroupByMetricSpec
@@ -97,6 +98,9 @@ class MetricFlowQuerySpec(SerializableDataclass):
         default_factory=lambda: InputSpecOrder(group_by_item_specs=(), metric_specs=())
     )
 
+    # Public grouping identities and each metric's validated native source query.
+    bound_query_spec: Optional[BoundQuerySpec] = None
+
     @property
     def linkable_specs(self) -> LinkableSpecSet:  # noqa: D102
         """汇总所有可关联的分组项，包括普通维度、时间维度和实体。"""
@@ -124,4 +128,5 @@ class MetricFlowQuerySpec(SerializableDataclass):
             min_max_only=self.min_max_only,
             apply_group_by=self.apply_group_by,
             input_spec_order=self.input_spec_order,
+            bound_query_spec=self.bound_query_spec,
         )

@@ -38,12 +38,14 @@ class LegacyTypeGroupedOrderer(OutputColumnOrderer):
         self, spec_to_columns_mapping: Mapping[InstanceSpec, Sequence[SqlSelectColumn]]
     ) -> Sequence[SqlSelectColumn]:
         spec_set = InstanceSpecSet.create_from_specs(spec_to_columns_mapping)
+        bound_output_key_specs = sorted(spec_set.bound_output_key_specs, key=lambda spec: spec.position)
         specs_in_order = tuple(
             itertools.chain(
                 spec_set.time_dimension_specs,
                 spec_set.entity_specs,
                 spec_set.dimension_specs,
                 spec_set.group_by_metric_specs,
+                bound_output_key_specs,
                 spec_set.metric_specs,
                 spec_set.simple_metric_input_specs,
                 spec_set.metadata_specs,
@@ -108,6 +110,7 @@ class TypeGroupedOrderer(OutputColumnOrderer):
                     sorted(spec_set.entity_specs, key=_key),
                     sorted(spec_set.dimension_specs, key=_key),
                     sorted(spec_set.group_by_metric_specs, key=_key),
+                    sorted(spec_set.bound_output_key_specs, key=_key),
                     sorted(spec_set.metric_specs, key=_key),
                     sorted(spec_set.simple_metric_input_specs, key=_key),
                     sorted(spec_set.metadata_specs, key=_key),

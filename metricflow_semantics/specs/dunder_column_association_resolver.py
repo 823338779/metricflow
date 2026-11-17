@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Optional
 
 from metricflow_semantics.naming.linkable_spec_name import DUNDER
+from metricflow_semantics.specs.bound_output_key_spec import BoundOutputKeySpec
 from metricflow_semantics.specs.column_assoc import (
     ColumnAssociation,
     ColumnAssociationResolver,
@@ -86,6 +87,9 @@ class DunderColumnAssociationResolverVisitor(InstanceSpecVisitor[ColumnAssociati
 
     def visit_group_by_metric_spec(self, group_by_metric_spec: GroupByMetricSpec) -> ColumnAssociation:  # noqa: D102
         return ColumnAssociation(group_by_metric_spec.dunder_name)
+
+    def visit_bound_output_key_spec(self, spec: BoundOutputKeySpec) -> ColumnAssociation:  # noqa: D102
+        return ColumnAssociation(spec.element_name)
 
     def visit_metadata_spec(self, metadata_spec: MetadataSpec) -> ColumnAssociation:  # noqa: D102
         return ColumnAssociation(metadata_spec.dunder_name)

@@ -12,6 +12,7 @@ from metricflow_semantic_interfaces.dataclass_serialization import SerializableD
 from metricflow_semantic_interfaces.references import EntityReference, LinkableElementReference
 
 if typing.TYPE_CHECKING:
+    from metricflow_semantics.specs.bound_output_key_spec import BoundOutputKeySpec
     from metricflow_semantics.specs.dimension_spec import DimensionSpec
     from metricflow_semantics.specs.entity_spec import EntitySpec
     from metricflow_semantics.specs.group_by_metric_spec import GroupByMetricSpec
@@ -86,6 +87,10 @@ class InstanceSpecVisitor(Generic[VisitorOutputT], ABC):
 
     @abstractmethod
     def visit_metric_spec(self, metric_spec: MetricSpec) -> VisitorOutputT:  # noqa: D102
+        raise NotImplementedError
+
+    @abstractmethod
+    def visit_bound_output_key_spec(self, spec: BoundOutputKeySpec) -> VisitorOutputT:  # noqa: D102
         raise NotImplementedError
 
     @abstractmethod

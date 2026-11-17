@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Generic, List, Sequence, Tuple, TypeVar
 
 from metricflow_semantics.aggregation_properties import AggregationState
+from metricflow_semantics.specs.bound_output_key_spec import BoundOutputKeySpec
 from metricflow_semantics.specs.column_assoc import ColumnAssociation, ColumnAssociationResolver
 from metricflow_semantics.specs.dimension_spec import DimensionSpec
 from metricflow_semantics.specs.entity_spec import EntitySpec
@@ -289,6 +290,26 @@ class MetadataInstance(MdoInstance[MetadataSpec], SerializableDataclass):  # noq
         )
 
 
+@dataclass(frozen=True)
+class BoundOutputKeyInstance(MdoInstance[BoundOutputKeySpec], SerializableDataclass):
+    """A result column with public identity and no semantic-model origin."""
+
+    associated_columns: Tuple[ColumnAssociation, ...]
+    spec: BoundOutputKeySpec
+
+    @override
+    def accept(self, visitor: InstanceVisitor[VisitorOutputT]) -> VisitorOutputT:
+        return visitor.visit_bound_output_key_instance(self)
+
+    @override
+    def with_new_spec(
+        self, new_spec: BoundOutputKeySpec, column_association_resolver: ColumnAssociationResolver
+    ) -> BoundOutputKeyInstance:
+        return BoundOutputKeyInstance(
+            associated_columns=(column_association_resolver.resolve_spec(new_spec),), spec=new_spec
+        )
+
+
 # Output type of transform function
 TransformOutputT = TypeVar("TransformOutputT")
 
@@ -331,6 +352,8 @@ class InstanceSet(SerializableDataclass):
     metric_instances: Tuple[MetricInstance, ...] = ()
     # 节点间传递内部信息的列契约；不代表用户请求的业务指标。
     metadata_instances: Tuple[MetadataInstance, ...] = ()
+    # Aligned result keys, kept separate from linkable source instances.
+    bound_output_key_instances: Tuple[BoundOutputKeyInstance, ...] = ()
 
     def transform(self, transform_function: InstanceSetTransform[TransformOutputT]) -> TransformOutputT:  # noqa: D102
         return transform_function.transform(self)
@@ -348,6 +371,7 @@ class InstanceSet(SerializableDataclass):
         group_by_metric_instances: List[GroupByMetricInstance] = []
         metric_instances: List[MetricInstance] = []
         metadata_instances: List[MetadataInstance] = []
+        bound_output_key_instances: List[BoundOutputKeyInstance] = []
 
         for instance_set in instance_sets:
             for simple_metric_input_instance in instance_set.simple_metric_input_instances:
@@ -368,6 +392,9 @@ class InstanceSet(SerializableDataclass):
             for metric_instance in instance_set.metric_instances:
                 if metric_instance.spec not in {x.spec for x in metric_instances}:
                     metric_instances.append(metric_instance)
+            for bound_output_key_instance in instance_set.bound_output_key_instances:
+                if bound_output_key_instance.spec not in {x.spec for x in bound_output_key_instances}:
+                    bound_output_key_instances.append(bound_output_key_instance)
             for metadata_instance in instance_set.metadata_instances:
                 if metadata_instance.spec not in {x.spec for x in metadata_instances}:
                     metadata_instances.append(metadata_instance)
@@ -380,6 +407,7 @@ class InstanceSet(SerializableDataclass):
             group_by_metric_instances=tuple(group_by_metric_instances),
             metric_instances=tuple(metric_instances),
             metadata_instances=tuple(metadata_instances),
+            bound_output_key_instances=tuple(bound_output_key_instances),
         )
 
     @property
@@ -392,6 +420,7 @@ class InstanceSet(SerializableDataclass):
             group_by_metric_specs=tuple(x.spec for x in self.group_by_metric_instances),
             metric_specs=tuple(x.spec for x in self.metric_instances),
             metadata_specs=tuple(x.spec for x in self.metadata_instances),
+            bound_output_key_specs=tuple(x.spec for x in self.bound_output_key_instances),
         )
 
     @property
@@ -404,6 +433,7 @@ class InstanceSet(SerializableDataclass):
             + self.group_by_metric_instances
             + self.metric_instances
             + self.metadata_instances
+            + self.bound_output_key_instances
         )
 
     @property
@@ -425,6 +455,7 @@ class InstanceSet(SerializableDataclass):
             group_by_metric_instances=self.group_by_metric_instances,
             metric_instances=self.metric_instances,
             metadata_instances=self.metadata_instances,
+            bound_output_key_instances=self.bound_output_key_instances,
         )
 
 
@@ -460,6 +491,10 @@ class InstanceVisitor(Generic[VisitorOutputT], ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def visit_bound_output_key_instance(self, instance: BoundOutputKeyInstance) -> VisitorOutputT:  # noqa: D102
+        raise NotImplementedError
+
+    @abstractmethod
     def visit_metadata_instance(self, metadata_instance: MetadataInstance) -> VisitorOutputT:  # noqa: D102
         raise NotImplementedError
 
@@ -476,6 +511,7 @@ class _GroupInstanceByTypeVisitor(InstanceVisitor[None]):
     time_dimension_instances: List[TimeDimensionInstance] = field(default_factory=list)
     group_by_metric_instances: List[GroupByMetricInstance] = field(default_factory=list)
     metadata_instances: List[MetadataInstance] = field(default_factory=list)
+    bound_output_key_instances: List[BoundOutputKeyInstance] = field(default_factory=list)
 
     @override
     def visit_simple_metric_input_instance(self, instance: SimpleMetricInputInstance) -> None:
@@ -502,6 +538,10 @@ class _GroupInstanceByTypeVisitor(InstanceVisitor[None]):
         self.metric_instances.append(metric_instance)
 
     @override
+    def visit_bound_output_key_instance(self, instance: BoundOutputKeyInstance) -> None:
+        self.bound_output_key_instances.append(instance)
+
+    @override
     def visit_metadata_instance(self, metadata_instance: MetadataInstance) -> None:
         self.metadata_instances.append(metadata_instance)
 
@@ -520,4 +560,5 @@ def group_instances_by_type(instances: Sequence[MdoInstance]) -> InstanceSet:
         time_dimension_instances=tuple(grouper.time_dimension_instances),
         group_by_metric_instances=tuple(grouper.group_by_metric_instances),
         metadata_instances=tuple(grouper.metadata_instances),
+        bound_output_key_instances=tuple(grouper.bound_output_key_instances),
     )
