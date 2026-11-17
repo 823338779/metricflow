@@ -19,6 +19,7 @@ from metricflow.dataflow.nodes.aggregate_simple_metric_inputs import AggregateSi
 from metricflow.dataflow.nodes.alias_specs import AliasSpecsNode
 from metricflow.dataflow.nodes.apply_dimension_value_mappings import ApplyDimensionValueMappingsNode
 from metricflow.dataflow.nodes.combine_aggregated_outputs import CombineAggregatedOutputsNode
+from metricflow.dataflow.nodes.combine_bound_output import CombineBoundOutputNode
 from metricflow.dataflow.nodes.compute_metrics import ComputeMetricsNode
 from metricflow.dataflow.nodes.constrain_time import ConstrainTimeRangeNode
 from metricflow.dataflow.nodes.filter_elements import SelectorNode
@@ -317,6 +318,11 @@ class SourceScanOptimizer(
 
         self._node_to_result[node] = result
         return result
+
+    def visit_combine_bound_output_node(self, node: CombineBoundOutputNode) -> OptimizeBranchResult:
+        """Optimize each parent within its slot and keep the alignment boundary."""
+        self._log_visit_node_type(node)
+        return self._default_base_output_handler(node)
 
     def visit_constrain_time_range_node(self, node: ConstrainTimeRangeNode) -> OptimizeBranchResult:  # noqa: D102
         self._log_visit_node_type(node)
