@@ -54,6 +54,29 @@ def bound_fixture(sql_client: SqlClient) -> MetricFlowEngineTestFixture:
       description: Ratio sales
       type: ratio
       type_params: {numerator: {name: sales}, denominator: {name: sales_count}}
+    ---
+    metric:
+      name: net_sales
+      description: Derived metric across separate facts
+      type: derived
+      type_params:
+        expr: sales - refunds
+        metrics: [{name: sales}, {name: refunds}]
+    ---
+    semantic_model:
+      name: refunds
+      node_relation: {schema_name: test, alias: refunds}
+      defaults: {agg_time_dimension: ds}
+      primary_entity: refund
+      entities:
+        - {name: buyer, type: foreign, expr: buyer_id}
+        - {name: seller, type: foreign, expr: seller_id}
+      measures:
+        - {name: refunds, agg: sum, expr: amount, create_metric: true}
+      dimensions:
+        - name: ds
+          type: time
+          type_params: {time_granularity: day}
     """
     )
     for entity in ("buyer", "seller"):

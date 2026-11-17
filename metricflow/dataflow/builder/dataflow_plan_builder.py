@@ -275,12 +275,16 @@ class DataflowPlanBuilder:
             )
             # Equal source-key mappings have the same grouping grain. The native combine
             # optimizer still decides whether their filters / calculations allow scan fusion.
-            parent_nodes.append(branches[0] if len(branches) == 1 else CombineAggregatedOutputsNode.create(branches))
-            parent_bindings.append(
-                BoundParentBinding(
-                    key_sources, tuple(binding.metric_spec.with_alias(None) for binding in metric_bindings)
+            parent_node = branches[0] if len(branches) == 1 else CombineAggregatedOutputsNode.create(branches)
+            output_metric_specs = tuple(binding.metric_spec.with_alias(None) for binding in metric_bindings)
+            if query_spec.filter_intersection.where_filters:
+                # Root calculations retain query filters in their metric identity. Normalize
+                # only the completed outputs, as ordinary output aliasing does, before binding.
+                parent_node = AliasSpecsNode.create(
+                    parent_node, tuple(SpecToAlias(spec, spec) for spec in output_metric_specs)
                 )
-            )
+            parent_nodes.append(parent_node)
+            parent_bindings.append(BoundParentBinding(key_sources, output_metric_specs))
         return CombineBoundOutputNode.create(parent_nodes, bound_query_spec.output_keys, tuple(parent_bindings))
 
     def _build_query_output_node(
