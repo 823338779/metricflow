@@ -131,6 +131,7 @@ from metricflow.plan_conversion.spec_transforms import (
     CreateSelectCoalescedColumnsForLinkableSpecs,
     SelectOnlyLinkableSpecs,
 )
+from metricflow.plan_conversion.to_sql_plan.bound_output_sql import build_bound_output_sql
 from metricflow.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
 from metricflow.plan_conversion.to_sql_plan.sql_join_builder import ColumnEqualityDescription, SqlPlanJoinBuilder
 from metricflow.sql.column_alias_renamer import ColumnAliasRenamer
@@ -1073,7 +1074,13 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             return SqlLogicalExpression.create(operator=SqlLogicalOperator.AND, args=string_expressions)
 
     def visit_combine_bound_output_node(self, node: CombineBoundOutputNode) -> SqlDataSet:  # noqa: D102
-        raise NotImplementedError("SQL conversion for CombineBoundOutputNode is not implemented")
+        return build_bound_output_sql(
+            node=node,
+            parents=tuple(self.get_output_data_set(parent) for parent in node.parent_nodes),
+            column_resolver=self._column_association_resolver,
+            aliases=tuple(self._next_unique_table_alias() for _ in node.parent_nodes),
+            key_alias=self._next_unique_table_alias(),
+        )
 
     def visit_combine_aggregated_outputs_node(self, node: CombineAggregatedOutputsNode) -> SqlDataSet:
         """Join aggregated output datasets together to return a single dataset containing all metrics/simple-metric inputs.

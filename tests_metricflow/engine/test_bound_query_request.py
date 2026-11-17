@@ -13,10 +13,17 @@ from metricflow_semantics.specs.bound_group_by_parameter import (
 )
 from metricflow_semantics.specs.query_param_implementations import DimensionOrEntityParameter, TimeDimensionParameter
 
-from metricflow.engine.metricflow_engine import MetricFlowQueryRequest, MetricFlowQueryType, MetricFlowRequestId
+from metricflow.engine.metricflow_engine import (
+    MetricFlowEngine,
+    MetricFlowQueryRequest,
+    MetricFlowQueryType,
+    MetricFlowRequestId,
+)
+from tests_metricflow.engine import test_value_mapping_query
 from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixture, SemanticManifestSetup
 
 logger = logging.getLogger(__name__)
+mapping_engine = test_value_mapping_query.mapping_engine
 
 
 def test_request_preserves_bound_inputs_when_copied() -> None:
@@ -77,18 +84,18 @@ def test_bound_engine_rejects_unsupported_modes(
         engine.explain(request)
 
 
-def test_bound_execution_is_not_silently_shared(
-    mf_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, MetricFlowEngineTestFixture]
-) -> None:
-    """Fail explicitly until the binding dataflow and SQL path are connected."""
-    engine = mf_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST].metricflow_engine
+def test_bound_execution_uses_public_key(mapping_engine: MetricFlowEngine) -> None:
+    """Execute a native bound query and expose its public output key."""
     request = MetricFlowQueryRequest.create(
-        metric_names=["bookings"],
+        metric_names=["requests_count"],
         bound_group_by=(
             BoundGroupByParameter(
-                "instant", (MetricGroupByBinding("bookings", DimensionOrEntityParameter("booking__is_instant")),)
+                "status", (MetricGroupByBinding("requests_count", DimensionOrEntityParameter("request__status")),)
             ),
         ),
     )
-    with pytest.raises(NotImplementedError, match="binding execution"):
-        engine.explain(request)
+    explanation = mapping_engine.explain(request)
+    result = mapping_engine.query(request)
+    assert result.result_df is not None
+    assert result.result_df.column_names == ("status", "requests_count")
+    assert result.sql == explanation.sql_statement.sql

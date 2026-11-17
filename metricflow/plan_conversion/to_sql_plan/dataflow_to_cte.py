@@ -18,6 +18,7 @@ from metricflow.dataflow.nodes.add_generated_uuid import AddGeneratedUuidColumnN
 from metricflow.dataflow.nodes.aggregate_simple_metric_inputs import AggregateSimpleMetricInputsNode
 from metricflow.dataflow.nodes.alias_specs import AliasSpecsNode
 from metricflow.dataflow.nodes.combine_aggregated_outputs import CombineAggregatedOutputsNode
+from metricflow.dataflow.nodes.combine_bound_output import CombineBoundOutputNode
 from metricflow.dataflow.nodes.compute_metrics import ComputeMetricsNode
 from metricflow.dataflow.nodes.constrain_time import ConstrainTimeRangeNode
 from metricflow.dataflow.nodes.filter_elements import SelectorNode
@@ -38,6 +39,7 @@ from metricflow.dataflow.nodes.window_reaggregation_node import WindowReaggregat
 from metricflow.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
 from metricflow.dataflow.nodes.write_to_table import WriteToResultTableNode
 from metricflow.dataset.sql_dataset import SqlDataSet
+from metricflow.plan_conversion.instance_set_transforms.instance_converters import ChangeAssociatedColumns
 from metricflow.plan_conversion.instance_set_transforms.select_columns import CreateSelectColumnsForInstances
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
 from metricflow.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
@@ -176,7 +178,10 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
             )
             .transform(select_from_subquery_dataset.instance_set)
             .get_columns(self._output_column_orderer if use_column_orderer else None),
-            instance_set=select_from_subquery_dataset.instance_set,
+            # The CTE read projection renames columns using the resolver above.
+            instance_set=select_from_subquery_dataset.instance_set.transform(
+                ChangeAssociatedColumns(self._column_association_resolver)
+            ),
         )
         self._node_to_cte_generation_result[node] = cte_generation_result
         return cte_generation_result.get_sql_data_set()
@@ -247,6 +252,14 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
     def visit_selector_node(self, node: SelectorNode) -> SqlDataSet:
         return self._default_handler(
             node=node, node_to_select_subquery_function=super().visit_selector_node, use_column_orderer=False
+        )
+
+    @override
+    def visit_combine_bound_output_node(self, node: CombineBoundOutputNode) -> SqlDataSet:
+        return self._default_handler(
+            node=node,
+            node_to_select_subquery_function=super().visit_combine_bound_output_node,
+            use_column_orderer=False,
         )
 
     @override

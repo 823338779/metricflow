@@ -633,9 +633,6 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
                 apply_group_by=mf_query_request.apply_group_by,
                 bound_group_by=mf_query_request.bound_group_by,
             ).query_spec
-        # Remove this guard when the binding dataflow and SQL conversion path is connected.
-        if query_spec.bound_query_spec is not None:
-            raise NotImplementedError("Native binding execution is not connected yet")
         query_spec = replace(
             query_spec,
             output_value_mapping_specs=(
