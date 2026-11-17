@@ -29,6 +29,7 @@ from metricflow.sql.sql_plan import (
 from metricflow.sql.sql_select_node import SqlJoinDescription, SqlOrderByDescription, SqlSelectStatementNode
 from metricflow.sql.sql_select_text_node import SqlSelectTextNode
 from metricflow.sql.sql_table_node import SqlTableNode
+from metricflow.sql.sql_union_node import SqlUnionDistinctNode
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +80,21 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
 
     # The renderer that is used to render the SQL expressions.
     EXPR_RENDERER = DefaultSqlExpressionRenderer()
+    UNION_DISTINCT_OPERATOR = "UNION"
+
+    @override
+    def visit_union_distinct_node(self, node: SqlUnionDistinctNode) -> SqlPlanRenderResult:
+        rendered_sources = tuple(source.accept(self) for source in node.sources)
+        # Parentheses keep operand-local WITH, ORDER BY, and LIMIT scoped to that operand.
+        return SqlPlanRenderResult(
+            sql=f"\n{self.UNION_DISTINCT_OPERATOR}\n".join(
+                "(\n" + mf_indent(result.sql, indent_prefix=SqlRenderingConstants.INDENT) + "\n)"
+                for result in rendered_sources
+            ),
+            bind_parameter_set=SqlBindParameterSet.merge_iterable(
+                result.bind_parameter_set for result in rendered_sources
+            ),
+        )
 
     def _render_description_section(self, description: str) -> Optional[SqlPlanRenderResult]:
         """Render the description section as a comment.

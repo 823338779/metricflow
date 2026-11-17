@@ -15,12 +15,17 @@ from metricflow.sql.sql_plan import (
 from metricflow.sql.sql_select_node import SqlJoinDescription, SqlOrderByDescription, SqlSelectStatementNode
 from metricflow.sql.sql_select_text_node import SqlSelectTextNode
 from metricflow.sql.sql_table_node import SqlTableNode
+from metricflow.sql.sql_union_node import SqlUnionDistinctNode
 
 logger = logging.getLogger(__name__)
 
 
 class SqlTableAliasSimplifierVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
     """Visits the SQL query plan to see if table aliases can be omitted when rendering column references."""
+
+    @override
+    def visit_union_distinct_node(self, node: SqlUnionDistinctNode) -> SqlPlanNode:
+        return node.with_new_parents(tuple(source.accept(self) for source in node.sources))
 
     @override
     def visit_cte_node(self, node: SqlCteNode) -> SqlPlanNode:

@@ -17,6 +17,7 @@ from metricflow.sql.sql_plan import (
 from metricflow.sql.sql_select_node import SqlSelectStatementNode
 from metricflow.sql.sql_select_text_node import SqlSelectTextNode
 from metricflow.sql.sql_table_node import SqlTableNode
+from metricflow.sql.sql_union_node import SqlUnionDistinctNode
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,10 @@ class SqlCteAliasMappingLookupBuilderVisitor(SqlPlanNodeVisitor[None]):
             with self._save_current_cte_alias_mapping():
                 parent_node.accept(self)
         return
+
+    @override
+    def visit_union_distinct_node(self, node: SqlUnionDistinctNode) -> None:
+        self._default_handler(node)
 
     @override
     def visit_cte_node(self, node: SqlCteNode) -> None:

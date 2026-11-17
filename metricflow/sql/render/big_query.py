@@ -211,6 +211,7 @@ class BigQuerySqlPlanRenderer(DefaultSqlPlanRenderer):
     """Plan renderer for the BigQuery engine."""
 
     EXPR_RENDERER = BigQuerySqlExpressionRenderer()
+    UNION_DISTINCT_OPERATOR = "UNION DISTINCT"
 
     @property
     @override

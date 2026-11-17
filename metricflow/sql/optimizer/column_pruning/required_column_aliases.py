@@ -20,6 +20,7 @@ from metricflow.sql.sql_plan import (
 from metricflow.sql.sql_select_node import SqlSelectStatementNode
 from metricflow.sql.sql_select_text_node import SqlSelectTextNode
 from metricflow.sql.sql_table_node import SqlTableNode
+from metricflow.sql.sql_union_node import SqlUnionDistinctNode
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +105,15 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
             all_expr_search_results.append(select_node.where.lineage)
 
         return SqlExpressionTreeLineage.merge_iterable(all_expr_search_results)
+
+    @override
+    def visit_union_distinct_node(self, node: SqlUnionDistinctNode) -> None:
+        # Pruning any operand key can collapse distinct tuples, even when the outer SELECT omits that key.
+        for source in node.sources:
+            self._current_required_column_alias_mapping.add_aliases(
+                source, (column.column_alias for column in source.select_columns)
+            )
+            source.accept(self)
 
     @override
     def visit_cte_node(self, node: SqlCteNode) -> None:

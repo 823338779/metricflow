@@ -20,6 +20,7 @@ if typing.TYPE_CHECKING:
     from metricflow.sql.sql_select_node import SqlSelectStatementNode
     from metricflow.sql.sql_select_text_node import SqlSelectTextNode
     from metricflow.sql.sql_table_node import SqlTableNode
+    from metricflow.sql.sql_union_node import SqlUnionDistinctNode
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +87,10 @@ class SqlPlanNodeVisitor(Generic[VisitorOutputT], ABC):
 
     See similar visitor DataflowPlanVisitor.
     """
+
+    @abstractmethod
+    def visit_union_distinct_node(self, node: SqlUnionDistinctNode) -> VisitorOutputT:  # noqa: D102
+        raise NotImplementedError
 
     @abstractmethod
     def visit_select_statement_node(self, node: SqlSelectStatementNode) -> VisitorOutputT:  # noqa: D102

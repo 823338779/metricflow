@@ -28,6 +28,7 @@ from metricflow.sql.sql_plan import (
 from metricflow.sql.sql_select_node import SqlJoinDescription, SqlOrderByDescription, SqlSelectStatementNode
 from metricflow.sql.sql_select_text_node import SqlSelectTextNode
 from metricflow.sql.sql_table_node import SqlTableNode
+from metricflow.sql.sql_union_node import SqlUnionDistinctNode
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +89,10 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
 
     Unlike SqlSubQueryReducerVisitor, this will re-write expressions to realize more reductions.
     """
+
+    @override
+    def visit_union_distinct_node(self, node: SqlUnionDistinctNode) -> SqlPlanNode:
+        return node.with_new_parents(tuple(source.accept(self) for source in node.sources))
 
     def _reduce_parents(
         self,
@@ -623,7 +628,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
     @override
     def visit_cte_node(self, node: SqlCteNode) -> SqlPlanNode:
         return SqlCteNode.create(
-            select_statement=node.accept(self),
+            select_statement=node.select_statement.accept(self),
             cte_alias=node.cte_alias,
         )
 
@@ -786,6 +791,10 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
 
 class SqlGroupByRewritingVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
     """Re-writes the GROUP BY to use a SqlColumnAliasReferenceExpression."""
+
+    @override
+    def visit_union_distinct_node(self, node: SqlUnionDistinctNode) -> SqlPlanNode:
+        return node.with_new_parents(tuple(source.accept(self) for source in node.sources))
 
     @staticmethod
     def _find_matching_select(

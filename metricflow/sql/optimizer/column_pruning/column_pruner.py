@@ -18,6 +18,7 @@ from metricflow.sql.sql_plan import (
 from metricflow.sql.sql_select_node import SqlSelectStatementNode
 from metricflow.sql.sql_select_text_node import SqlSelectTextNode
 from metricflow.sql.sql_table_node import SqlTableNode
+from metricflow.sql.sql_union_node import SqlUnionDistinctNode
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,10 @@ class SqlColumnPrunerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             required_alias_mapping: Describes columns aliases that should be retained for each node.
         """
         self._required_alias_mapping = required_alias_mapping
+
+    @override
+    def visit_union_distinct_node(self, node: SqlUnionDistinctNode) -> SqlPlanNode:
+        return node.with_new_parents(tuple(source.accept(self) for source in node.sources))
 
     def visit_select_statement_node(self, node: SqlSelectStatementNode) -> SqlPlanNode:  # noqa: D102
         # Remove columns that are not needed from this SELECT statement because the parent SELECT statement doesn't
