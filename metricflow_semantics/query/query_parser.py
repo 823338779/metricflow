@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import datetime
 import logging
-from dataclasses import dataclass
-from typing import List, Optional, Sequence, Tuple, Union
+from dataclasses import dataclass, replace
+from typing import List, Optional, Sequence, Tuple, Union, cast
 
 from metricflow_semantics.errors.error_classes import InvalidQueryException
 from metricflow_semantics.filters.time_constraint import TimeRangeConstraint
@@ -18,6 +18,7 @@ from metricflow_semantics.protocols.query_parameter import (
     OrderByQueryParameter,
     SavedQueryParameter,
 )
+from metricflow_semantics.query.bound_query_resolver import BoundQueryResolver, is_bound_parameter
 from metricflow_semantics.query.group_by_item.filter_spec_resolution.filter_pattern_factory import (
     DefaultWhereFilterPatternFactory,
     WhereFilterPatternFactory,
@@ -40,13 +41,14 @@ from metricflow_semantics.query.resolver_inputs.query_resolver_inputs import (
     ResolverInputForQuery,
     ResolverInputForQueryLevelWhereFilterIntersection,
 )
+from metricflow_semantics.specs.bound_group_by_parameter import BoundGroupByInput
 from metricflow_semantics.specs.group_by_metric_spec import GroupByMetricSpec
 from metricflow_semantics.specs.instance_spec import InstanceSpec
 from metricflow_semantics.specs.patterns.metric_time_pattern import MetricTimePattern
 from metricflow_semantics.specs.patterns.minimum_time_grain import MinimumTimeGrainPattern
 from metricflow_semantics.specs.patterns.none_date_part import NoneDatePartPattern
 from metricflow_semantics.specs.query_param_implementations import DimensionOrEntityParameter, MetricParameter
-from metricflow_semantics.specs.query_spec import MetricFlowQuerySpec
+from metricflow_semantics.specs.query_spec import InputSpecOrder, MetricFlowQuerySpec
 from metricflow_semantics.specs.spec_set import group_specs_by_type
 from metricflow_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from metricflow_semantics.time.dateutil_adjuster import DateutilTimePeriodAdjuster
@@ -403,6 +405,111 @@ class MetricFlowQueryParser:
         order_by: Optional[Sequence[OrderByQueryParameter]] = None,
         min_max_only: bool = False,
         apply_group_by: bool = True,
+        bound_group_by: tuple[BoundGroupByInput, ...] | None = None,
+    ) -> ParseQueryResult:
+        """Parse the query into spec objects, validating them in the process.
+
+        e.g. make sure that the given metric is a valid metric name.
+        """
+        if bound_group_by is not None:
+            if not metric_names and not metrics:
+                raise InvalidQueryException("bound_group_by does not support distinct / dimension-values queries")
+            if group_by_names is not None or group_by is not None:
+                raise InvalidQueryException("bound_group_by is mutually exclusive with group_by_names / group_by")
+            if min_max_only or not apply_group_by:
+                raise InvalidQueryException("bound_group_by does not support min_max_only or apply_group_by=False")
+            assert_at_most_one_arg_set(order_by_names=order_by_names, order_by=order_by)
+            resolver = BoundQueryResolver(self._manifest_lookup)
+            resolver.validate_parameter_modes(bound_group_by)
+            shared_parameters = tuple(
+                cast(GroupByQueryParameter, item) for item in bound_group_by if not is_bound_parameter(item)
+            )
+            # Shared fields and WHERE must resolve across all metrics. Time-shape requirements are
+            # checked below against every complete root, including time supplied only through bindings.
+            base = self._parse_and_validate_query(
+                metric_names=metric_names,
+                metrics=metrics,
+                group_by=shared_parameters,
+                where_constraints=where_constraints,
+                where_constraint_strs=where_constraint_strs,
+                limit=limit,
+                shared_scope_only=True,
+                deduplicate_specs=True,
+            )
+            resolver.validate_bindings(base.query_spec, bound_group_by)
+            source_results = []
+            for metric_spec in base.query_spec.metric_specs:
+                source_parameters = resolver.source_parameters(bound_group_by, metric_spec.element_name)
+                try:
+                    source_result = self._parse_and_validate_query(
+                        metrics=(MetricParameter(metric_spec.element_name, alias=metric_spec.alias),),
+                        group_by=source_parameters,
+                        where_constraints=where_constraints,
+                        where_constraint_strs=where_constraint_strs,
+                        time_constraint_start=time_constraint_start,
+                        time_constraint_end=time_constraint_end,
+                        deduplicate_specs=True,
+                    )
+                except InvalidQueryException as exc:
+                    raise InvalidQueryException(
+                        f"bound_group_by metric {metric_spec.element_name!r}, sources {source_parameters!r}: {exc}"
+                    ) from exc
+                source_results.append(source_result)
+            bound_spec = resolver.resolve(
+                base.query_spec, bound_group_by, tuple(result.query_spec for result in source_results)
+            )
+            query_spec = replace(
+                base.query_spec,
+                dimension_specs=(),
+                time_dimension_specs=(),
+                entity_specs=(),
+                group_by_metric_specs=(),
+                output_value_mapping_specs=(),
+                bound_query_spec=bound_spec,
+                order_by_specs=resolver.resolve_order_by(base.query_spec, bound_spec, order_by_names, order_by),
+                input_spec_order=InputSpecOrder(
+                    group_by_item_specs=bound_spec.output_keys, metric_specs=base.query_spec.metric_specs
+                ),
+            )
+            return ParseQueryResult(
+                query_spec=query_spec,
+                queried_semantic_models=tuple(
+                    sorted({model for result in (base, *source_results) for model in result.queried_semantic_models})
+                ),
+            )
+        return self._parse_and_validate_query(
+            metric_names=metric_names,
+            metrics=metrics,
+            group_by_names=group_by_names,
+            group_by=group_by,
+            limit=limit,
+            time_constraint_start=time_constraint_start,
+            time_constraint_end=time_constraint_end,
+            where_constraints=where_constraints,
+            where_constraint_strs=where_constraint_strs,
+            order_by_names=order_by_names,
+            order_by=order_by,
+            min_max_only=min_max_only,
+            apply_group_by=apply_group_by,
+        )
+
+    def _parse_and_validate_query(
+        self,
+        metric_names: Optional[Sequence[str]] = None,
+        metrics: Optional[Sequence[MetricQueryParameter]] = None,
+        group_by_names: Optional[Sequence[str]] = None,
+        group_by: Optional[Tuple[GroupByQueryParameter, ...]] = None,
+        limit: Optional[int] = None,
+        time_constraint_start: Optional[datetime.datetime] = None,
+        time_constraint_end: Optional[datetime.datetime] = None,
+        where_constraints: Optional[Sequence[WhereFilter]] = None,
+        where_constraint_strs: Optional[Sequence[str]] = None,
+        order_by_names: Optional[Sequence[str]] = None,
+        order_by: Optional[Sequence[OrderByQueryParameter]] = None,
+        min_max_only: bool = False,
+        apply_group_by: bool = True,
+        shared_scope_only: bool = False,
+        deduplicate_specs: bool = False,
     ) -> ParseQueryResult:
         """Parse the query into spec objects, validating them in the process.
 
@@ -581,7 +688,9 @@ class MetricFlowQueryParser:
         )
 
         # 返回结果同时包含 QuerySpec、解析过程信息和输入问题；此时还没有数据流计划或 SQL。
-        query_resolution = query_resolver.resolve_query(resolver_input_for_query)
+        query_resolution = query_resolver.resolve_query(
+            resolver_input_for_query, shared_scope_only=shared_scope_only, deduplicate_specs=deduplicate_specs
+        )
 
         logger.debug(LazyFormat("Resolved query", query_resolution=query_resolution))
 

@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
+from dataclasses import replace
 
+import pytest
+from metricflow_semantics.errors.error_classes import InvalidQueryException
 from metricflow_semantics.specs.bound_group_by_parameter import (
     BoundGroupByInput,
     BoundGroupByParameter,
@@ -9,7 +13,8 @@ from metricflow_semantics.specs.bound_group_by_parameter import (
 )
 from metricflow_semantics.specs.query_param_implementations import DimensionOrEntityParameter, TimeDimensionParameter
 
-from metricflow.engine.metricflow_engine import MetricFlowQueryRequest, MetricFlowRequestId
+from metricflow.engine.metricflow_engine import MetricFlowQueryRequest, MetricFlowQueryType, MetricFlowRequestId
+from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixture, SemanticManifestSetup
 
 logger = logging.getLogger(__name__)
 
@@ -42,3 +47,48 @@ def test_old_request_defaults_are_unchanged() -> None:
 
     assert old_request.bound_group_by is None
     assert old_request.group_by_names == ["customer__country"]
+
+
+@pytest.mark.parametrize("mode", ["saved_query", "dimension_values", "min_max", "no_group_by", "distinct"])
+def test_bound_engine_rejects_unsupported_modes(
+    mode: str, mf_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, MetricFlowEngineTestFixture]
+) -> None:
+    """Reject modes unsupported by native bindings before building a plan."""
+    engine = mf_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST].metricflow_engine
+    request = MetricFlowQueryRequest.create(
+        metric_names=["bookings"],
+        bound_group_by=(
+            BoundGroupByParameter(
+                "instant", (MetricGroupByBinding("bookings", DimensionOrEntityParameter("booking__is_instant")),)
+            ),
+        ),
+    )
+    if mode == "saved_query":
+        request = replace(request, saved_query_name="p0_booking", metric_names=None)
+    elif mode == "dimension_values":
+        request = replace(request, query_type=MetricFlowQueryType.DIMENSION_VALUES)
+    elif mode == "min_max":
+        request = replace(request, min_max_only=True)
+    elif mode == "no_group_by":
+        request = replace(request, apply_group_by=False)
+    else:
+        request = replace(request, metric_names=None)
+    with pytest.raises(InvalidQueryException, match="bound_group_by"):
+        engine.explain(request)
+
+
+def test_bound_execution_is_not_silently_shared(
+    mf_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, MetricFlowEngineTestFixture]
+) -> None:
+    """Fail explicitly until the binding dataflow and SQL path are connected."""
+    engine = mf_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST].metricflow_engine
+    request = MetricFlowQueryRequest.create(
+        metric_names=["bookings"],
+        bound_group_by=(
+            BoundGroupByParameter(
+                "instant", (MetricGroupByBinding("bookings", DimensionOrEntityParameter("booking__is_instant")),)
+            ),
+        ),
+    )
+    with pytest.raises(NotImplementedError, match="binding execution"):
+        engine.explain(request)

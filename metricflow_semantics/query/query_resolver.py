@@ -5,7 +5,7 @@ import logging
 import time
 from collections import defaultdict
 from collections.abc import Set
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from metricflow_semantics.errors.error_classes import InvalidManifestException
@@ -56,6 +56,7 @@ from metricflow_semantics.query.resolver_inputs.query_resolver_inputs import (
     ResolverInputForWhereFilterIntersection,
 )
 from metricflow_semantics.query.suggestion_generator import QueryItemSuggestionGenerator
+from metricflow_semantics.query.validation_rules.base_validation_rule import PostResolutionQueryValidationRule
 from metricflow_semantics.query.validation_rules.duplicate_metric import DuplicateMetricValidationRule
 from metricflow_semantics.query.validation_rules.metric_time_requirements import MetricTimeQueryValidationRule
 from metricflow_semantics.query.validation_rules.query_validator import PostResolutionQueryValidator
@@ -456,7 +457,12 @@ class MetricFlowQueryResolver:
         return where_filter_spec_resolver.resolve_lookup()
 
     @mf_log_duration()
-    def resolve_query(self, resolver_input_for_query: ResolverInputForQuery) -> MetricFlowQueryResolution:
+    def resolve_query(
+        self,
+        resolver_input_for_query: ResolverInputForQuery,
+        shared_scope_only: bool = False,
+        deduplicate_specs: bool = False,
+    ) -> MetricFlowQueryResolution:
         """Resolve the query into specs that can be passed into the next stage in query processing."""
         # 给整份输入的各部分取局部变量名，仍引用原来的对象，没有重新解析或复制。
         metric_inputs = resolver_input_for_query.metric_inputs
@@ -478,6 +484,10 @@ class MetricFlowQueryResolver:
         )
         # 保存问题信息，并取出已匹配的指标 Spec，供后面的分组、过滤校验使用。
         mappings_to_merge.append(resolve_metrics_result.input_to_issue_set_mapping)
+        if deduplicate_specs:
+            resolve_metrics_result = replace(
+                resolve_metrics_result, metric_specs=tuple(dict.fromkeys(resolve_metrics_result.metric_specs))
+            )
         metric_specs = resolve_metrics_result.metric_specs
 
         # Define a resolution path for issues where the input is considered to be the whole query.
@@ -538,6 +548,11 @@ class MetricFlowQueryResolver:
             group_by_item_inputs=group_by_item_inputs,
             filter_input=query_level_filter_input,
         )
+        if deduplicate_specs:
+            resolve_group_by_item_result = replace(
+                resolve_group_by_item_result,
+                group_by_item_specs=tuple(dict.fromkeys(resolve_group_by_item_result.group_by_item_specs)),
+            )
         resolution_dag = resolve_group_by_item_result.resolution_dag
         group_by_item_specs = resolve_group_by_item_result.group_by_item_specs
         mappings_to_merge.append(resolve_group_by_item_result.input_to_issue_set_mapping)
@@ -599,16 +614,25 @@ class MetricFlowQueryResolver:
         )
 
         # Run post-resolution validation rules to generate issues that are generated at the query-level.
-        query_level_issue_set = self._post_resolution_query_validator.validate_query(
-            resolution_dag=resolution_dag,
-            resolver_input_for_query=resolver_input_for_query,
-            validation_rules=(
+        # A shared-only scope is incomplete: bound time keys belong to individual roots.
+        # Every complete source query still runs the native time validation below.
+        time_rules: tuple[PostResolutionQueryValidationRule, ...] = (
+            ()
+            if shared_scope_only
+            else (
                 MetricTimeQueryValidationRule(
                     manifest_lookup=self._manifest_lookup,
                     resolver_input_for_query=resolver_input_for_query,
                     resolve_group_by_item_result=resolve_group_by_item_result,
                     resolve_metric_result=resolve_metrics_result,
                 ),
+            )
+        )
+        query_level_issue_set = self._post_resolution_query_validator.validate_query(
+            resolution_dag=resolution_dag,
+            resolver_input_for_query=resolver_input_for_query,
+            validation_rules=time_rules
+            + (
                 DuplicateMetricValidationRule(
                     manifest_lookup=self._manifest_lookup,
                     resolver_input_for_query=resolver_input_for_query,

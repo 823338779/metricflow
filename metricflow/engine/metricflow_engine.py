@@ -579,6 +579,11 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
         return TimeRangeConstraint.all_time()
 
     def _create_execution_plan(self, mf_query_request: MetricFlowQueryRequest) -> MetricFlowExplainResult:
+        if mf_query_request.bound_group_by is not None:
+            if mf_query_request.saved_query_name is not None:
+                raise InvalidQueryException("bound_group_by does not support saved queries")
+            if mf_query_request.query_type != MetricFlowQueryType.METRIC:
+                raise InvalidQueryException("bound_group_by does not support dimension-values queries")
         # explain() 与 query() 共用此链路：请求 -> QuerySpec -> DataflowPlan -> SQL/ExecutionPlan。
         # 重置节点和 SQL 别名的编号，使同一请求生成的编号尽量稳定，便于比较和调试。
         if self._reset_id_enumeration:
@@ -626,11 +631,17 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
                 order_by=mf_query_request.order_by,
                 min_max_only=mf_query_request.min_max_only,
                 apply_group_by=mf_query_request.apply_group_by,
+                bound_group_by=mf_query_request.bound_group_by,
             ).query_spec
+        # Remove this guard when the binding dataflow and SQL conversion path is connected.
+        if query_spec.bound_query_spec is not None:
+            raise NotImplementedError("Native binding execution is not connected yet")
         query_spec = replace(
             query_spec,
             output_value_mapping_specs=(
-                query_spec.dimension_specs if mf_query_request.query_type == MetricFlowQueryType.METRIC else ()
+                query_spec.dimension_specs
+                if mf_query_request.query_type == MetricFlowQueryType.METRIC and query_spec.bound_query_spec is None
+                else ()
             ),
         )
         logger.debug(LazyFormat("Parsed query", query_spec=query_spec))
