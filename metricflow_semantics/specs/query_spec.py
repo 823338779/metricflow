@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional, Tuple
 
 from metricflow_semantics.errors.error_classes import MetricFlowInternalError
@@ -128,5 +128,20 @@ class MetricFlowQuerySpec(SerializableDataclass):
             min_max_only=self.min_max_only,
             apply_group_by=self.apply_group_by,
             input_spec_order=self.input_spec_order,
-            bound_query_spec=self.bound_query_spec,
+            bound_query_spec=(
+                replace(
+                    self.bound_query_spec,
+                    metric_bindings=tuple(
+                        replace(
+                            binding,
+                            source_query_spec=binding.source_query_spec.with_time_range_constraint(
+                                time_range_constraint
+                            ),
+                        )
+                        for binding in self.bound_query_spec.metric_bindings
+                    ),
+                )
+                if self.bound_query_spec is not None
+                else None
+            ),
         )

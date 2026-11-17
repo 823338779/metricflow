@@ -22,6 +22,7 @@ from metricflow_semantics.query.group_by_item.filter_spec_resolution.filter_loca
 from metricflow_semantics.query.group_by_item.filter_spec_resolution.filter_spec_lookup import (
     FilterSpecResolutionLookUp,
 )
+from metricflow_semantics.specs.bound_query_spec import BoundKeySource, BoundMetricSpec
 from metricflow_semantics.specs.column_assoc import ColumnAssociationResolver
 from metricflow_semantics.specs.constant_property_spec import ConstantPropertySpec
 from metricflow_semantics.specs.entity_spec import EntitySpec
@@ -86,6 +87,7 @@ from metricflow.dataflow.nodes.apply_dimension_value_mappings import (
     DimensionValueMappingBinding,
 )
 from metricflow.dataflow.nodes.combine_aggregated_outputs import CombineAggregatedOutputsNode
+from metricflow.dataflow.nodes.combine_bound_output import BoundParentBinding, CombineBoundOutputNode
 from metricflow.dataflow.nodes.compute_metrics import ComputeMetricsNode
 from metricflow.dataflow.nodes.constrain_time import ConstrainTimeRangeNode
 from metricflow.dataflow.nodes.filter_elements import SelectorNode
@@ -215,14 +217,20 @@ class DataflowPlanBuilder:
                 parent_node=metrics_output_node, include_specs=output_selection_specs
             )
 
+        output_group_by_item_specs: tuple[InstanceSpec, ...] = (
+            *query_spec.dimension_specs,
+            *query_spec.time_dimension_specs,
+            *query_spec.entity_specs,
+        )
+        if query_spec.bound_query_spec is not None:
+            output_group_by_item_specs = query_spec.bound_query_spec.output_keys
+
         # 指标分支完成后再追加排序、限行、别名和输出节点，避免提前截断某个指标的计算输入。
         sink_node = DataflowPlanBuilder.build_sink_node(
             parent_node=metrics_output_node,
             value_mapping_bindings=self._bind_value_mappings(metrics_output_node, query_spec),
             desired_output_metric_specs=query_spec.metric_specs,
-            desired_output_group_by_item_specs=(
-                query_spec.dimension_specs + query_spec.time_dimension_specs + query_spec.entity_specs
-            ),
+            desired_output_group_by_item_specs=output_group_by_item_specs,
             order_by_specs=query_spec.order_by_specs,
             output_sql_table=output_sql_table,
             limit=query_spec.limit,
@@ -236,16 +244,60 @@ class DataflowPlanBuilder:
         logger.debug(LazyFormat("Generated final plan", optimized_plan=lambda: optimized_plan.structure_text()))
         return optimized_plan
 
+    def _build_bound_query_output_node(
+        self,
+        query_spec: MetricFlowQuerySpec,
+        option_set: DataflowPlanOptionSet,
+    ) -> DataflowPlanNode:
+        """Compute each native root before aligning its results on public output keys."""
+        bound_query_spec = query_spec.bound_query_spec
+        assert bound_query_spec is not None
+        simple_metric_node_cache: ResultCache[BuildAnyMetricOutputNodeInput, DataflowPlanNode] = ResultCache()
+        binding_groups: dict[tuple[BoundKeySource, ...], list[BoundMetricSpec]] = {}
+        for metric_binding in bound_query_spec.metric_bindings:
+            # Native roots compute unaliased source specs; aliases only name final outputs.
+            key_sources = tuple(
+                BoundKeySource(key_source.output_key, key_source.source_spec.with_alias(None))
+                for key_source in metric_binding.key_sources
+            )
+            binding_groups.setdefault(key_sources, []).append(metric_binding)
+
+        parent_nodes: list[DataflowPlanNode] = []
+        parent_bindings: list[BoundParentBinding] = []
+        for key_sources, metric_bindings in binding_groups.items():
+            branches = tuple(
+                self._build_query_output_node(
+                    query_spec=binding.source_query_spec,
+                    option_set=option_set,
+                    simple_metric_node_cache=simple_metric_node_cache,
+                )
+                for binding in metric_bindings
+            )
+            # Equal source-key mappings have the same grouping grain. The native combine
+            # optimizer still decides whether their filters / calculations allow scan fusion.
+            parent_nodes.append(branches[0] if len(branches) == 1 else CombineAggregatedOutputsNode.create(branches))
+            parent_bindings.append(
+                BoundParentBinding(
+                    key_sources, tuple(binding.metric_spec.with_alias(None) for binding in metric_bindings)
+                )
+            )
+        return CombineBoundOutputNode.create(parent_nodes, bound_query_spec.output_keys, tuple(parent_bindings))
+
     def _build_query_output_node(
         self,
         query_spec: MetricFlowQuerySpec,
         option_set: DataflowPlanOptionSet,
         me_plan_override: Optional[MetricEvaluationPlan] = None,
+        simple_metric_node_cache: Optional[ResultCache[BuildAnyMetricOutputNodeInput, DataflowPlanNode]] = None,
     ) -> DataflowPlanNode:
         """Build SQL output node from query inputs. May be used to build query DFP or source node.
 
         If `me_plan_override` is provided, it's used instead of generating one (for testing).
         """
+        if query_spec.bound_query_spec is not None:
+            assert me_plan_override is None, "A bound query uses one native evaluation plan per root"
+            return self._build_bound_query_output_node(query_spec, option_set)
+
         for metric_spec in query_spec.metric_specs:
             if (
                 len(metric_spec.where_filter_specs) > 0
@@ -349,7 +401,8 @@ class DataflowPlanBuilder:
             nodes_to_output_group_by_metric_instances.update(me_plan_override.successors(top_level_query_node))
 
         # 与按求值节点去重的字典不同，这个缓存按单指标构建上下文复用数据流分支。
-        simple_metric_node_cache: ResultCache[BuildAnyMetricOutputNodeInput, DataflowPlanNode] = ResultCache()
+        if simple_metric_node_cache is None:
+            simple_metric_node_cache = ResultCache()
         # Instead of the pathfinder, this could also be handled using a recursive function, but having the path can
         # aid debugging.
         pathfinder: MetricFlowPathfinder[
@@ -974,6 +1027,8 @@ class DataflowPlanBuilder:
         self, parent_node: DataflowPlanNode, query_spec: MetricFlowQuerySpec
     ) -> tuple[DimensionValueMappingBinding, ...]:
         """Use output instance lineage, never a dimension-name-only lookup."""
+        if query_spec.bound_query_spec is not None:
+            return ()
         if not query_spec.output_value_mapping_specs or not self._value_mapping_lookup.mapping_model_references:
             return ()
         instances = self._node_data_set_resolver.get_output_data_set(parent_node).instance_set.dimension_instances
@@ -991,7 +1046,7 @@ class DataflowPlanBuilder:
     def build_sink_node(
         parent_node: DataflowPlanNode,
         desired_output_metric_specs: Sequence[MetricSpec],
-        desired_output_group_by_item_specs: Sequence[LinkableInstanceSpec],
+        desired_output_group_by_item_specs: Sequence[InstanceSpec],
         order_by_specs: Sequence[OrderBySpec],
         output_sql_table: Optional[SqlTable] = None,
         limit: Optional[int] = None,
@@ -1018,7 +1073,7 @@ class DataflowPlanBuilder:
 
         output_specs = tuple(desired_output_metric_specs) + tuple(desired_output_group_by_item_specs)
 
-        if any(spec.alias is not None for spec in output_specs):
+        if any(spec != spec.with_alias(None) for spec in output_specs):
             sink_node = DataflowPlanBuilder._add_alias_node(
                 sink_node, desired_output_metric_specs, desired_output_group_by_item_specs
             )
@@ -1050,7 +1105,7 @@ class DataflowPlanBuilder:
     def _add_alias_node(
         parent_node: DataflowPlanNode,
         desired_output_metric_specs: Sequence[MetricSpec],
-        desired_output_group_by_item_specs: Sequence[LinkableInstanceSpec],
+        desired_output_group_by_item_specs: Sequence[InstanceSpec],
     ) -> DataflowPlanNode:
         """Add a `AliasSpecsNode` that creates aliased instances in the output.
 
@@ -1064,13 +1119,13 @@ class DataflowPlanBuilder:
         )
 
         # Creates changes for output specs that have an alias.
-        desired_output_specs: FrozenOrderedSet[MetricSpec | LinkableInstanceSpec] = FrozenOrderedSet(
+        desired_output_specs: FrozenOrderedSet[InstanceSpec] = FrozenOrderedSet(
             itertools.chain(desired_output_metric_specs, desired_output_group_by_item_specs)
         )
         alias_changes: list[SpecToAlias] = []
 
         for desired_output_spec in desired_output_specs:
-            if desired_output_spec.alias is not None:
+            if desired_output_spec != desired_output_spec.with_alias(None):
                 # Add a change from non-aliased item -> aliased item.
                 input_spec = desired_output_spec.with_alias(None)
                 alias_changes.append(SpecToAlias(input_spec=input_spec, output_spec=desired_output_spec))

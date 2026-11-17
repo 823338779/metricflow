@@ -109,7 +109,14 @@ def test_bound_spec_survives_copy_and_serialization() -> None:
     )
     assert restored.bound_query_spec == original.bound_query_spec
     assert restored == original
-    assert updated_time.bound_query_spec == original.bound_query_spec
+    assert updated_time.bound_query_spec is not None
+    assert updated_time.bound_query_spec.output_keys == bound.output_keys
+    updated_binding = updated_time.bound_query_spec.metric_bindings[0]
+    assert updated_binding.metric_spec == metric
+    assert updated_binding.key_sources == bound.metric_bindings[0].key_sources
+    assert updated_binding.source_query_spec == source_query.with_time_range_constraint(
+        updated_time.time_range_constraint
+    )
     assert replace(original, limit=4).bound_query_spec == bound
     assert original.linkable_specs.as_tuple == ()
     serialized = DataclassSerializer().pydantic_serialize(key)
