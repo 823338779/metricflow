@@ -19,7 +19,7 @@ from metricflow_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from metricflow.data_table.column_types import CellValue
 from metricflow.data_table.mf_table import MetricFlowDataTable
 from metricflow.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
-from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest
+from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest, OutputColumnOrderMode
 from metricflow.protocols.sql_client import SqlClient
 from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixture
@@ -275,3 +275,158 @@ def test_cumulative_and_conversion_match_aligned_ordinary_queries(
     bound = engine.query(request)
     assert bound.result_df is not None
     assert _rows(bound.result_df, ("day",)) == expected
+
+
+@pytest.mark.parametrize("duplicate", [False, True], ids=["opposite-paths", "repeated-source"])
+def test_two_public_keys_with_interleaved_shared_time(
+    fact_engine: MetricFlowEngine,
+    query_options: frozenset[DataflowPlanOptimization],
+    sql_level: SqlOptimizationLevel,
+    duplicate: bool,
+) -> None:
+    """Align full tuples, retaining two output slots even when their sources are identical."""
+    request = _country_request((("sales", "buyer__country"), ("refunds", "seller__country")), query_options, sql_level)
+    assert request.bound_group_by is not None
+    request = replace(
+        request,
+        bound_group_by=(
+            *request.bound_group_by,
+            TimeDimensionParameter("metric_time", grain="month"),
+            BoundGroupByParameter(
+                "counterparty",
+                (
+                    MetricGroupByBinding(
+                        "sales", DimensionOrEntityParameter("buyer__country" if duplicate else "seller__country")
+                    ),
+                    MetricGroupByBinding(
+                        "refunds", DimensionOrEntityParameter("seller__country" if duplicate else "buyer__country")
+                    ),
+                ),
+            ),
+        ),
+        output_column_order_mode=OutputColumnOrderMode.INPUT_ORDER,
+    )
+    result = fact_engine.query(request).result_df
+    assert result is not None
+    assert result.column_names == ("country", "metric_time__month", "counterparty", "sales", "refunds")
+    january, february = datetime(2024, 1, 1), datetime(2024, 2, 1)
+    expected = (
+        {
+            ("CN", january, "CN", 30, None),
+            ("US", january, "US", None, 1),
+            ("JP", january, "JP", None, 2),
+            ("US", february, "US", 40, None),
+            ("DE", february, "DE", None, 4),
+            (None, february, None, 30, 3),
+        }
+        if duplicate
+        else {
+            ("CN", january, "US", 10, None),
+            ("CN", january, "JP", 20, None),
+            ("US", january, "CN", None, 1),
+            ("JP", january, "CN", None, 2),
+            ("US", february, "DE", 40, None),
+            ("DE", february, "US", None, 4),
+            (None, february, None, 30, 3),
+        }
+    )
+    assert len(result.rows) == len(expected)
+    assert set(result.rows) == expected
+
+
+@pytest.mark.parametrize("empty", ["refunds", "all"])
+def test_empty_facts_preserve_bound_schema_and_missing_values(
+    fact_engine: MetricFlowEngine,
+    query_options: frozenset[DataflowPlanOptimization],
+    sql_level: SqlOptimizationLevel,
+    empty: str,
+) -> None:
+    """Do not lose the surviving fact or fabricate a row when every fact is empty."""
+    fact_engine._sql_client.execute("DELETE FROM test.refunds")
+    if empty == "all":
+        fact_engine._sql_client.execute("DELETE FROM test.orders")
+    request = _country_request((("sales", "buyer__country"), ("refunds", "seller__country")), query_options, sql_level)
+    result = fact_engine.query(request).result_df
+    assert result is not None
+    assert result.column_names == ("country", "sales", "refunds")
+    expected = set() if empty == "all" else {("CN", 30, None), ("US", 40, None), (None, 30, None)}
+    assert len(result.rows) == len(expected)
+    assert set(result.rows) == expected
+
+
+def test_repeated_requests_do_not_leak_paths_or_null_filters(
+    fact_engine: MetricFlowEngine,
+    query_options: frozenset[DataflowPlanOptimization],
+    sql_level: SqlOptimizationLevel,
+) -> None:
+    """Changing paths and predicates on one engine must not mutate an earlier request."""
+    buyer = _country_request((("sales", "buyer__country"), ("refunds", "buyer__country")), query_options, sql_level)
+    seller = _country_request((("sales", "seller__country"), ("refunds", "seller__country")), query_options, sql_level)
+    expected: set[tuple[CellValue, ...]] = {("CN", 30, 3), ("US", 40, 4), (None, 30, 3)}
+    scenarios: tuple[tuple[MetricFlowQueryRequest, set[tuple[CellValue, ...]]], ...] = (
+        (buyer, expected),
+        (seller, {("US", 10, 1), ("JP", 20, 2), ("DE", 40, 4), (None, 30, 3)}),
+        (replace(buyer, where_constraints=["{{ Dimension('buyer__country') }} IS NULL"]), {(None, 30, 3)}),
+        (replace(buyer, where_constraints=["{{ Dimension('buyer__country') }} = 'missing'"]), set()),
+        (buyer, expected),
+    )
+    for request, rows in scenarios:
+        result = fact_engine.query(request).result_df
+        assert result is not None
+        assert result.column_names == ("country", "sales", "refunds")
+        assert len(result.rows) == len(rows)
+        assert set(result.rows) == rows
+
+
+def test_distinct_source_time_paths_align_at_explicit_month_grain(
+    fact_engine: MetricFlowEngine,
+    query_options: frozenset[DataflowPlanOptimization],
+    sql_level: SqlOptimizationLevel,
+) -> None:
+    """Group order and refund dates under one public month, then sort and limit once."""
+    request = _country_request((("sales", "buyer__country"), ("refunds", "seller__country")), query_options, sql_level)
+    assert request.bound_group_by is not None
+    request = replace(
+        request,
+        bound_group_by=(
+            *request.bound_group_by,
+            BoundGroupByParameter(
+                "period",
+                (
+                    MetricGroupByBinding("sales", TimeDimensionParameter("order__ds", grain="month")),
+                    MetricGroupByBinding("refunds", TimeDimensionParameter("refund__ds", grain="month")),
+                ),
+            ),
+        ),
+        order_by_names=["period", "country"],
+        limit=2,
+    )
+    result = fact_engine.query(request).result_df
+    assert result is not None
+    assert result.column_names == ("country", "period", "sales", "refunds")
+    assert result.rows == (("CN", datetime(2024, 1, 1), 30, None), ("JP", datetime(2024, 1, 1), None, 2))
+
+
+def test_nested_derived_roots_inherit_their_own_paths(
+    fact_engine: MetricFlowEngine,
+    query_options: frozenset[DataflowPlanOptimization],
+    sql_level: SqlOptimizationLevel,
+) -> None:
+    """A nested formula inherits its root's path even when its inner metric is also requested."""
+    request = _country_request(
+        (("sales", "buyer__country"), ("net_sales", "seller__country"), ("double_net_sales", "buyer__country")),
+        query_options,
+        sql_level,
+    )
+    request = replace(request, output_column_order_mode=OutputColumnOrderMode.INPUT_ORDER)
+    result = fact_engine.query(request).result_df
+    assert result is not None
+    assert result.column_names == ("country", "sales", "net_sales", "double_net_sales")
+    assert len(result.rows) == 5
+    assert set(result.rows) == {
+        ("CN", 30, None, 54),
+        ("US", 40, 9, 72),
+        ("JP", None, 18, None),
+        ("DE", None, 36, None),
+        (None, 30, 27, 54),
+    }

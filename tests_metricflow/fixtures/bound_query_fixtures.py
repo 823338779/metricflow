@@ -63,6 +63,14 @@ def bound_fixture(sql_client: SqlClient) -> MetricFlowEngineTestFixture:
         expr: sales - refunds
         metrics: [{name: sales}, {name: refunds}]
     ---
+    metric:
+      name: double_net_sales
+      description: Nested derived metric across separate facts
+      type: derived
+      type_params:
+        expr: net_sales * 2
+        metrics: [{name: net_sales}]
+    ---
     semantic_model:
       name: refunds
       node_relation: {schema_name: test, alias: refunds}
