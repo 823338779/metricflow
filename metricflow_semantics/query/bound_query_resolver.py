@@ -216,7 +216,8 @@ class BoundQueryResolver:
             spec = named_specs.get(name.removeprefix("-").lower())
             if spec is None:
                 raise InvalidQueryException(f"Unknown bound order-by output: {name!r}")
-            result.append(OrderBySpec(instance_spec=spec, descending=name.startswith("-")))
+            # Sorting precedes final output aliasing, e.g. total_sales still computes as sales.
+            result.append(OrderBySpec(instance_spec=spec.with_alias(None), descending=name.startswith("-")))
         for parameter in order_by or ():
             resolver_input = parameter.query_resolver_input(self._manifest_lookup)
             named_spec = named_specs.get((parameter.order_by.alias or parameter.order_by.name).lower())
@@ -259,5 +260,5 @@ class BoundQueryResolver:
             matches = list(dict.fromkeys(matches))
             if len(matches) != 1:
                 raise InvalidQueryException(f"Unknown or ambiguous bound order-by: {parameter!r}")
-            result.append(OrderBySpec(instance_spec=matches[0], descending=parameter.descending))
+            result.append(OrderBySpec(instance_spec=matches[0].with_alias(None), descending=parameter.descending))
         return tuple(dict.fromkeys(result))

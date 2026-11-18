@@ -8,7 +8,12 @@ import pytest
 from metricflow_semantics.errors.error_classes import InvalidQueryException
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from metricflow_semantics.specs.bound_group_by_parameter import BoundGroupByParameter, MetricGroupByBinding
-from metricflow_semantics.specs.query_param_implementations import DimensionOrEntityParameter, TimeDimensionParameter
+from metricflow_semantics.specs.query_param_implementations import (
+    DimensionOrEntityParameter,
+    MetricParameter,
+    OrderByParameter,
+    TimeDimensionParameter,
+)
 from metricflow_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 
 from metricflow.data_table.column_types import CellValue
@@ -119,6 +124,39 @@ def test_cross_fact_null_alignment_and_single_fetch(
     limited = fact_engine.query(replace(request, order_by_names=["country"], limit=2))
     assert limited.result_df is not None
     assert [row["country"] for row in _rows(limited.result_df, ("country",)).values()] == ["CN", "DE"]
+
+
+@pytest.mark.parametrize("level", [SqlOptimizationLevel.O0, SqlOptimizationLevel.O4, SqlOptimizationLevel.O5])
+@pytest.mark.parametrize("ordering", ["original", "alias", "structured"])
+@pytest.mark.parametrize("filtered", [False, True])
+def test_aliased_metric_ordering_uses_computation_column(
+    fact_engine: MetricFlowEngine,
+    level: SqlOptimizationLevel,
+    ordering: str,
+    filtered: bool,
+) -> None:
+    """Sort before output aliasing while retaining shared filters and the final alias."""
+    metric = MetricParameter("sales", alias="total_sales")
+    request = MetricFlowQueryRequest.create(
+        metrics=[metric],
+        bound_group_by=(
+            BoundGroupByParameter(
+                "country", (MetricGroupByBinding("sales", DimensionOrEntityParameter("buyer__country")),)
+            ),
+        ),
+        order_by_names=["-sales" if ordering == "original" else "-total_sales"] if ordering != "structured" else None,
+        order_by=[OrderByParameter(metric, descending=True)] if ordering == "structured" else None,
+        where_constraints=["{{ Dimension('metric_time') }} >= '2024-01-02'"] if filtered else None,
+        sql_optimization_level=level,
+    )
+    result = fact_engine.query(request)
+    assert result.result_df is not None
+    assert result.result_df.column_names == ("country", "total_sales")
+    assert result.result_df.rows[0] == ("US", 40)
+    if filtered:
+        assert result.result_df.rows == (("US", 40), (None, 30), ("CN", 20))
+    else:
+        assert set(result.result_df.rows[1:]) == {("CN", 30), (None, 30)}
 
 
 def test_top_level_source_and_derived_ratio_keep_independent_paths(

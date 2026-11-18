@@ -473,3 +473,34 @@ def test_group_by_metric_is_not_supported(bound_parser: MetricFlowQueryParser) -
     for inputs in input_cases:
         with pytest.raises(InvalidQueryException, match="group-by-metric"):
             bound_parser.parse_and_validate_query(metric_names=["sales_amount", "refund_amount"], bound_group_by=inputs)
+
+
+@pytest.mark.parametrize("ordering", ["original", "alias", "structured"])
+def test_metric_ordering_strips_only_output_alias(bound_parser: MetricFlowQueryParser, ordering: str) -> None:
+    """Match aliases but order the computation spec, retaining the requested output alias and filters."""
+    metric = MetricParameter("sales_amount", alias="total_sales")
+    parsed = bound_parser.parse_and_validate_query(
+        metrics=[metric],
+        bound_group_by=(
+            BoundGroupByParameter(
+                "country", (MetricGroupByBinding("sales_amount", DimensionOrEntityParameter("buyer__country")),)
+            ),
+        ),
+        order_by_names=["-sales_amount" if ordering == "original" else "-total_sales"]
+        if ordering != "structured"
+        else None,
+        order_by=[OrderByParameter(metric, descending=True)] if ordering == "structured" else None,
+        where_constraint_strs=["{{ Dimension('market__region') }} = 'west'"],
+    )
+    output_spec = parsed.query_spec.metric_specs[0]
+    order_spec = parsed.query_spec.order_by_specs[0]
+    assert output_spec.alias == "total_sales"
+    bound = parsed.query_spec.bound_query_spec
+    assert bound is not None
+    locations = {
+        resolution.lookup_key.filter_location.location_type
+        for resolution in bound.metric_bindings[0].source_query_spec.filter_spec_resolution_lookup.spec_resolutions
+    }
+    assert {WhereFilterLocationType.QUERY, WhereFilterLocationType.METRIC} <= locations
+    assert order_spec.instance_spec == output_spec.with_alias(None)
+    assert order_spec.descending
