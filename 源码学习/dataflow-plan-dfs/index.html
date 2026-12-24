@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>第二次 DFS · 从指标求值图到 DataflowPlan</title>
+<style>
+:root {
+  --paper:#f5f6f3; --ink:#182c33; --muted:#53656b; --line:#d5dfdb; --sheet:#fff;
+  --teal:#06695d; --tint:#e8f5ef; --rust:#a5430d; --focus:#fff2e4; --code:#173737;
+  --mono:"Cascadia Mono",Consolas,monospace;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif }
+main { max-width:1160px; margin:auto; padding:clamp(14px,3.5vw,44px) 22px 22px }
+header,.row,.controls,footer { display:flex; align-items:center; justify-content:space-between; gap:10px }
+header,footer { flex-wrap:wrap }
+a { color:var(--teal); text-underline-offset:4px }
+h1,h2,h3,p,pre { margin:0 }
+h1 { font-size:clamp(23px,3vw,31px); letter-spacing:.02em }
+h2 { font-size:20px; line-height:1.5 }
+h3 { font-size:15px }
+small,footer { font-size:13px; color:var(--muted) }
+code,pre,.kicker,b { font-family:var(--mono) }
+.kicker { font-size:13px; letter-spacing:.09em; font-weight:600; color:var(--teal) }
+nav { display:grid; grid-template-columns:1.5fr repeat(13,1fr) 1.5fr 1.5fr; gap:5px; flex:1 }
+.controls { margin:18px 0 }
+button,nav a {
+  font-family:inherit; font-weight:600; font-size:14px; color:var(--ink);
+  background:var(--sheet); border:1px solid var(--line); border-radius:6px; height:40px;
+  display:grid; place-items:center; cursor:pointer; text-decoration:none;
+}
+button { padding:0 15px }
+button:disabled { opacity:.48; cursor:default }
+button:enabled:hover,nav a:hover { border-color:var(--teal); background:var(--tint) }
+nav a[aria-current],#next:enabled { background:var(--teal); color:white; border-color:var(--teal) }
+.workspace { display:grid; grid-template-columns: minmax(0, .91fr) minmax(0, 1.09fr); gap:16px }
+article,figure { margin:0; background:var(--sheet); border:1px solid var(--line); border-radius:12px; padding:24px; min-width:0 }
+article { display:flex; flex-direction:column; justify-content:space-between; gap:18px }
+#step { color:var(--rust); font-weight:600 }
+#headline { margin:10px 0 6px; font-size:22px }
+#detail { min-height:5em; overflow-wrap:anywhere }
+pre { overflow-wrap:anywhere; white-space:pre-wrap; color:#ecfcf5; background:var(--code); padding:12px 15px; border-radius:7px; font-size:14px; line-height:1.55; min-height:90px }
+.group { border-top:1px solid var(--line); padding-top:14px }
+#path,#done { display:flex; gap:5px; align-items:center; flex-wrap:wrap; margin-top:9px }
+#path { min-height:34px; column-gap:4px }
+#path b,.node b { width:31px; height:32px; display:grid; place-items:center; border-radius:5px; background:var(--paper) }
+#path span { display:flex; gap:4px; align-items:center; font-size:13px }
+#path span:last-child b { color:white; background:var(--rust) }
+#done { min-height:96px; align-content:flex-start }
+#done code { padding:2px 7px; border-radius:4px; background:var(--tint); color:var(--teal); font-size:13px }
+#done code.current { color:var(--rust); background:var(--focus) }
+#count { color:var(--teal); font-weight:600 }
+
+.graph {
+  --row:62px; --left:90px; --fan:32px; --right:85px;
+  position:relative; margin:14px 0; padding:0 calc(var(--fan) + var(--right)) 0 var(--left);
+}
+.root,.node,.join { color:var(--muted); border:1px dashed #bac8c6; border-radius:7px; display:flex; align-items:center }
+.root { position:absolute; inset:4px 0 4px auto; width:var(--right); justify-content:center; flex-direction:column; font-weight:600 }
+.slot { height:var(--row); display:flex; align-items:center; position:relative }
+.node { width:100%; height:calc(100% - 8px); padding:0 11px; gap:12px; line-height:1.28 }
+.node code { font-size:15px; font-weight:600 }
+.node small { display:block; font-size:12px; margin-top:3px }
+.ready { background:var(--tint); color:var(--ink); border:1px solid #91bfb1 }
+.ready b { background:var(--teal); color:white }
+.graph .current { border:2px solid var(--rust); background:var(--focus); color:var(--ink) }
+.current b { background:var(--rust); color:white }
+.edge { position:absolute; width:var(--fan); left:100%; border-top:2px dashed var(--teal); color:var(--teal) }
+.edge::after { content:""; position:absolute; right:0; top:-6px; border:5px solid transparent; border-right:0; border-left:7px solid currentColor }
+svg { position:absolute; top:0; left:0; width:var(--left); height:calc(4 * var(--row)); color:var(--teal) }
+.join {
+  position:absolute; left:0; width:73%; height:46px; top:calc(3 * var(--row) - 10px);
+  justify-content:center; font-size:14px; font-weight:bold;
+}
+#ratio { position:absolute; top:0; left:0; width:var(--left); height:calc(4 * var(--row)) }
+[hidden] { display:none }
+#out { background:var(--paper); padding:8px; border-radius:6px; font-size:14px; text-align:center; margin:12px 0 }
+#out.active { background:var(--focus); color:var(--rust); font-weight:600 }
+figcaption { display:flex; gap:6px 17px; flex-wrap:wrap; color:var(--muted); font-size:13px }
+figcaption b { color:var(--teal) }
+figcaption strong { color:var(--rust); font-weight:600 }
+footer { margin-top:12px }
+@media (max-width:1000px) {
+  main { padding:18px 14px }
+  article,figure { padding:17px }
+  .graph { --left:78px; --fan:24px; --right:65px }
+  .node { padding:0 7px; gap:7px }
+  .node code { font-size:13px }
+  #headline { font-size:20px }
+  .row { flex-wrap:wrap; gap:1px 6px }
+}
+@media (max-width:860px) {
+  main { max-width:660px }
+  .workspace { grid-template-columns:100% }
+  .controls { display:grid; grid-template-columns:1fr 1fr; margin:12px 0 }
+  nav { grid-column:1/3; grid-row:1; grid-template-columns:repeat(8,1fr) }
+  button,nav a { height:44px }
+  article { gap:12px }
+  #detail,#done,pre { min-height:0 }
+}
+@media (max-width:500px) {
+  main { padding:12px 8px }
+  article,figure { padding:13px 11px }
+  #path b { width:20px; height:24px }
+  #path span { font-size:12px }
+  .node { gap:5px; padding:0 4px }
+  .node code { font-size:clamp(11px,3.35vw,14px) }
+  .node b { width:22px; font-size:13px }
+  .graph { --left:67px; --fan:18px; --right:32px; --row:60px }
+  .root { font-size:13px; writing-mode:vertical-rl; flex-direction:row; gap:8px }
+  .join,pre,#out,nav a { font-size:12px }
+  nav { gap:3px }
+}
+</style>
+<main>
+  <header>
+    <div><div class="kicker">METRICFLOW  /  CASE 10  ·  02</div><h1>第二次 DFS，逐条构建数据流</h1></div>
+    <small><a href="../metric-evaluation-dfs/index.html#13">上篇求值图</a>　<a href="README.md">源码讲解</a>　<a href="branches.md">分支细节</a></small>
+  </header>
+  <div class="controls">
+    <button id="prev">← 上一步</button>
+    <nav aria-label="选择回放步骤"></nav>
+    <button id="next">下一步 →</button>
+  </div>
+  <div class="workspace">
+    <article aria-live="polite">
+      <div>
+        <div class="row"><span id="step"></span><small id="line"></small></div>
+        <h2 id="headline"></h2>
+        <p id="detail"></p>
+      </div>
+      <section class="group">
+        <div class="row"><h3 id="pathLabel"></h3><small id="weight"></small></div>
+        <div id="path"></div>
+      </section>
+      <div>
+        <small>本步伪代码</small>
+        <pre id="snippet"></pre>
+      </div>
+      <section class="group">
+        <div class="row"><h3 id="mapLabel"></h3><small id="size"></small></div>
+        <div id="done"></div>
+      </section>
+    </article>
+    <figure>
+      <div class="row"><h2 id="view"></h2><span id="count"></span></div>
+      <div class="graph">
+        <div id="items"></div>
+        <div id="top" class="root"></div>
+        <div id="ratio" hidden>
+          <svg viewBox="0 0 90 248" preserveAspectRatio="none" role="img" aria-label="L 和 U 先组合，再计算比率 R">
+            <path d="M90 155 H55 Q47 155 47 163 V175 M90 217 H81 Q77 217 77 211 V209 Q77 205 73 205 H67 M21 176 V110 Q21 102 29 102 H89" stroke="currentColor" stroke-width="2" fill="none"/>
+            <path d="M42 169 h10 l-5 7 Z M73 200 v10 l-7 -5 Z M83 97 v10 l7 -5 Z" fill="currentColor"/>
+          </svg>
+          <code class="join ready" id="join"></code>
+        </div>
+        <div id="indexEdge" hidden>
+          <svg viewBox="0 0 90 248" preserveAspectRatio="none" role="img" aria-label="比率 R 提供给指数 I">
+            <path d="M90 83 H41 Q33 83 33 75 V39 Q33 31 41 31 H89" stroke="currentColor" stroke-width="2" fill="none"/>
+            <path d="M83 26 v10 l7 -5 Z" fill="currentColor"/>
+          </svg>
+        </div>
+      </div>
+      <div id="out"></div>
+      <figcaption>
+        <strong>橙框为本步关注项</strong><span>灰框为待建分支</span>
+        <span><b>→</b> 供公式使用</span><span><b>┄→</b> 供顶层输出</span>
+      </figcaption>
+    </figure>
+  </div>
+  <footer><span>按左右方向键回放。图中按依赖关系排列分支末端，省略选源和聚合。顶层输入顺序见伪代码。</span><code>dataflow_plan_builder.py</code></footer>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const nav = document.querySelector("nav");
+// 本次单测的路径快照。键为图中的字母，值依次为指标名、求值节点 ID、DFS 返回的分支末端。
+const nodes = {
+  L: ["order_lines", "smp_0", "cm_0"],
+  U: ["user_signups", "smp_1", "cm_1"],
+  R: ["orders_per_signup", "drv_0", "cm_2"],
+  I: ["signup_index", "drv_1", "cm_3"],
+  G: ["gross_revenue", "smp_2", "cm_4"],
+  Q: ["units_sold", "smp_3", "cm_5"],
+  C: ["calendar_order_lines", "smp_4", "cm_6"],
+  T: ["顶层输出", "tpl_0", "cao_1"],
+};
+const paths = ["TIRL", "TIRU", "TIR", "TI", "TRL", "TRU", "TR", "TG", "TQ", "TL", "TU", "TC", "T"];
+const optimized = { I:"cm_10", R:"cm_9", L:"cm_7", U:"cm_8", G:"cm_15", C:"cm_13" };
+// 行号、标题、说明、伪代码。初始化和最后两步位于 DFS 循环之外。
+const frames = [
+  ["394–429", "从报表的顶层节点出发", "第一次 DFS 留下 8 个求值节点。找到带 TopLevelQueryLabel 的 T，准备空字典。从第一个输出 I 沿依赖走到 R，再到 L，生成器才第一次暂停。", "path = [tpl_0]\nconverted = {}\npaths = find_paths_dfs(...)"],
+  ["2675–2715", "L 没有指标输入，仍要读表", "路径最右侧是 L。它没有其他指标依赖，Visitor 从订单明细出发，关联用户以取得地区和 VIP，过滤后分组计数。字典记住整条分支的末端 cm_0。", "inputs = []\nam_0 = aggregate(filtered_orders)\nconverted[smp_0] = compute(am_0)  # cm_0"],
+  ["2675–2715", "从 L 回退，转到分母 U", "回到 R 后沿下一条边进入 U。注册数需要的分组都能从用户模型取得，省去 L 所需的用户关联。两个叶子的输出现在都在字典里。", "inputs = []\nam_1 = aggregate(filtered_users)\nconverted[smp_1] = compute(am_1)  # cm_1"],
+  ["441–468、918–931", "路径上没有 L 和 U，怎样算 R？", "路径记录谁需要 R。计算 R 要查 source_nodes(R)，得到 L 和 U，再按这两个键取出 cm_0 和 cm_1。先对齐两路聚合输出，再用明细数除以注册数。", "inputs = [cm_0, cm_1]\ncao_0 = combine(inputs)\nconverted[drv_0] = compute(cao_0)  # cm_2"],
+  ["918–931", "I 直接接到比率的末端", "I 只有一个直接依赖 R，查表得到 cm_2。一个输入已经满足 ComputeMetricsNode 的要求，跳过组合步骤。I 在比率的基础上乘以 100。", "inputs = [cm_2]\nconverted[drv_1] = compute(cm_2)  # cm_3"],
+  ["435–438", "沿另一条路径再次遇见 L", "T 也直接请求 R。生成器沿 T → R 进入分子 L，先交出这条更长的路径。L 已经在字典里，Builder 直接进入下一轮。", "current = smp_0\nif current in converted:  # 已有 cm_0\n    continue"],
+  ["435–438", "U 也已经有了结果", "R 的第二个后继是 U。字典已记录 cm_1，本轮没有收集输入，也没有查询简单指标缓存。右图的连线保持不变。", "current = smp_1\nif current in converted:  # 已有 cm_1\n    continue"],
+  ["435–438", "同一个 R，第二次只查字典", "与第 3 轮对照，路径缩短为 T → R，末节点仍是 drv_0。直接跳过转换。第 13 轮顶层会取走 I 已经引用的那个 cm_2。", "current = drv_0\nif current in converted:  # 已有 cm_2\n    continue"],
+  ["2675–2715", "G 建立收入分支", "沿 T 的下一条边到 G。收入和明细行数来自同一个订单模型，指标规格却不同。按分组汇总 line_amount，单独创建 cm_4。", "inputs = []\nam_2 = aggregate(line_amount)\nconverted[smp_2] = compute(am_2)  # cm_4"],
+  ["2675–2715", "Q 建立销量分支", "Q 汇总 quantity。此刻 G、Q、L 各有自己的聚合和计算节点。要看到三个指标共用一次计算，需要继续到最后的优化步骤。", "inputs = []\nam_3 = aggregate(quantity)\nconverted[smp_3] = compute(am_3)  # cm_5"],
+  ["435–438", "第三次见到 L，这次由顶层请求", "L 先后出现在 I 的公式里、直接请求的 R 里，现在作为报表列出现。三条路径到达同一求值节点 smp_0，只有第 1 轮建过它的分支。", "current = smp_0\nif current in converted:  # 已有 cm_0\n    continue"],
+  ["435–438", "U 完成最后一次复用", "直接输出注册数所需的 smp_1 仍对应 cm_1。这是第 5 次跳过。所有重复路径都在第 437 行识别，简单指标缓存没有命中。", "current = smp_1\nif current in converted:  # 已有 cm_1\n    continue"],
+  ["2307–2332", "C 聚合后还要连接时间脊", "C 也统计明细，但启用了 join_to_timespine。聚合后与按天排列的日期对齐，重新限制日期并检查地区和 VIP。cm_6 的直接父节点是过滤节点 wcc_5。", "jts_0 = join_time_spine(am_4, pfe_15)\nwcc_5 = filter_groups(limit_dates(jts_0))\nconverted[smp_4] = compute(wcc_5)  # cm_6"],
+  ["470–482、2766–2782", "只剩顶层 T，却有七路输入", "取 T 的直接依赖 I、R、G、Q、L、U、C，按此顺序查字典。七路末端组合为 cao_1。_build_query_output_node 现在返回这个节点，尚未接上排序和输出。", "inputs = [cm_3, cm_2, cm_4, cm_5,\n          cm_0, cm_1, cm_6]\nconverted[tpl_0] = combine(inputs)  # cao_1"],
+  ["229–241、1072–1106", "接上排序、限行与结果输出", "回到外层 build_plan。先按日期、收入和地区排序，保留前 20 行，再连接结果表写出节点。从 wrd_0 沿父节点就能找到整份计划。", "obl_0 = order_and_limit(cao_1, limit=20)\nwrd_0 = write_result(obl_0)\nplan = DataflowPlan(sink_nodes=[wrd_0])"],
+  ["243–245", "七路变五路，仍然输出七个指标", "SOURCE_SCAN 把顶层的 G、Q、L 合到 cm_15。比率使用的 L 仍由 cm_7 提供，U 的 cm_8 同时提供给比率和顶层。下方字典保留 DFS 结束时的旧编号。", "optimized_plan = optimize(plan)  # dfpo_0\n# cao_3 的五个输入\n# cm_10, cm_9, cm_15, cm_8, cm_13"],
+];
+const labels = ["准备", ...paths.map((_, i) => i + 1), "封装", "优化"];
+nav.innerHTML = labels.map((label, i) =>
+  `<a href="#${i}" title="${frames[i][1]}">${label}</a>`
+).join("");
+let index;
+const last = frames.length - 1;
+
+function showStep() {
+  const hash = location.hash.slice(1);
+  index = hash && Number.isInteger(+hash) && +hash >= 0 && +hash <= last ? +hash : 3;
+  const [lines, headline, detail, snippet] = frames[index];
+  const path = paths[index - 1];
+  const current = path?.at(-1);
+  const seen = paths.slice(0, index).map(p => p.at(-1));
+  const done = [...new Set(seen)];
+  const hit = path && seen.slice(0, -1).includes(current);
+  const wrapped = index > paths.length;
+  const final = index === last;
+  for (const link of nav.children) {
+    if (link.hash === "#" + index) link.setAttribute("aria-current", "step");
+    else link.removeAttribute("aria-current");
+  }
+  byId("prev").disabled = index === 0;
+  byId("next").disabled = final;
+  byId("step").textContent = path ? `第 ${index} 轮 · ${hit ? "跳过" : "转换"} ${current}` :
+    wrapped ? labels[index] + " DataflowPlan" : "初始化";
+  byId("line").textContent = `源码第 ${lines} 行`;
+  byId("headline").textContent = headline;
+  byId("detail").textContent = detail;
+  byId("snippet").textContent = snippet;
+  byId("pathLabel").textContent = wrapped ? "当前计划" : path ? "本轮路径 · 从使用者到依赖" : "起始路径";
+  byId("weight").textContent = wrapped ? "DFS 已结束" : `权重 ${path ? path.length - 1 : 0}`;
+  byId("path").innerHTML = wrapped
+    ? (final ? "dfpo_0 · 5 路输入，输出 7 项指标" : "dfp_0 · 7 路输入，输出 7 项指标")
+    : [...(path || "T")].map(k => `<span><b>${k}</b><code>${nodes[k][1]}</code></span>`).join(" → ");
+  byId("mapLabel").textContent = wrapped ? "DFS 结束时的映射" : "求值节点 → 分支末端";
+  byId("size").textContent = `${done.length} 条映射 · 跳过 ${seen.length - done.length} 次`;
+  byId("done").innerHTML = done.map(k =>
+    `<code class="${current === k ? "current" : ""}">${nodes[k][1]} → ${nodes[k][2]}</code>`
+  ).join("") || "<small>尚未转换任何节点</small>";
+
+  byId("view").textContent = final ? "优化后的数据流" : "数据流 · 从输入到输出";
+  byId("count").textContent = wrapped ? "7 个指标" : `${done.length} / 8 已转换`;
+  const top = done.includes("T");
+  byId("top").className = "root" + (top ? " ready" : "") + (current === "T" ? " current" : "");
+  byId("top").innerHTML = `T · 顶层<code>${final ? "cao_3" : top ? "cao_1" : "待建"}</code>`;
+  // 优化后，L 在比率内部仍独立计算，直接输出的 L 和 G、Q 共用 cm_15。
+  byId("items").innerHTML = [...(final ? "IRLUGC" : "IRLUGQC")].map(k => {
+    const ready = done.includes(k);
+    const id = final ? optimized[k] : ready ? nodes[k][2] : "待建";
+    const merged = final && k === "G";
+    const name = merged ? "G + Q + L" : nodes[k][0];
+    const label = merged ? "合并输出" : final && k === "L" ? "仅供比率" : nodes[k][1];
+    const edge = top && !(final && k === "L")
+      ? `<span class="edge" role="img" aria-label="${id} 供顶层使用"></span>` : "";
+    return `<div class="slot">
+      <div class="node ${ready ? "ready" : ""} ${current === k || merged ? "current" : ""}">
+        <b>${merged ? "Σ" : k}</b><div><code>${name}</code><small>${label} · ${id}</small></div>
+      </div>${edge}</div>`;
+  }).join("");
+  byId("ratio").hidden = !done.includes("R");
+  byId("join").textContent = final ? "cao_2" : "cao_0";
+  byId("indexEdge").hidden = !done.includes("I");
+  byId("out").className = wrapped ? "active" : "";
+  byId("out").textContent = final ? "cao_3 → obl_1 → wrd_1" : wrapped ? "cao_1 → obl_0 → wrd_0" :
+    top ? "返回 cao_1，下一步由外层封装计划" : "顶层等待所有指标就绪";
+}
+byId("prev").onclick = () => location.hash = index - 1;
+byId("next").onclick = () => location.hash = index + 1;
+window.addEventListener("keydown", event => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === "ArrowLeft") byId("prev").click();
+  if (event.key === "ArrowRight") byId("next").click();
+});
+window.addEventListener("hashchange", showStep);
+showStep();
+</script>
+</html>
