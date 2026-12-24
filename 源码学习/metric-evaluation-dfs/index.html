@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>12 次出栈 · MetricFlow 指标求值图</title>
+<style>
+:root {
+  --paper:#f5f6f3; --ink:#182c33; --muted:#53656b; --line:#d5dfdb; --sheet:#fff;
+  --teal:#06695d; --tint:#e8f5ef; --rust:#a5430d; --focus:#fff2e4; --code:#173737;
+  --mono:"Cascadia Mono",Consolas,monospace;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif }
+main { max-width:1160px; margin:auto; padding:clamp(14px,3.5vw,44px) 22px 22px }
+header,.row,.controls,footer { display:flex; align-items:center; justify-content:space-between; gap:10px }
+header,footer { flex-wrap:wrap }
+a { color:var(--teal); text-underline-offset:4px }
+h1,h2,h3,p,pre { margin:0 }
+h1 { font-size:clamp(23px,3vw,31px); letter-spacing:.02em }
+h2 { font-size:20px; line-height:1.5 }
+h3 { font-size:15px }
+small,footer { font-size:13px; color:var(--muted) }
+code,pre,.kicker,b { font-family:var(--mono) }
+.kicker { font-size:13px; letter-spacing:.09em; font-weight:600; color:var(--teal) }
+nav { display:grid; grid-template-columns:1.7fr repeat(12,1fr) 1.7fr; gap:5px; flex:1 }
+.controls { margin:18px 0 }
+button,nav a {
+  font-family:inherit; font-weight:600; font-size:14px; color:var(--ink);
+  background:var(--sheet); border:1px solid var(--line); border-radius:6px; height:40px;
+  display:grid; place-items:center; cursor:pointer; text-decoration:none;
+}
+button { padding:0 15px }
+button:disabled { opacity:.48; cursor:default }
+button:enabled:hover,nav a:hover { border-color:var(--teal); background:var(--tint) }
+nav a[aria-current],#next:enabled { background:var(--teal); color:white; border-color:var(--teal) }
+.workspace { display:grid; grid-template-columns: minmax(0, .91fr) minmax(0, 1.09fr); gap:16px }
+article,figure { margin:0; background:var(--sheet); border:1px solid var(--line); border-radius:12px; padding:24px; min-width:0 }
+article { display:flex; flex-direction:column; justify-content:space-between; gap:18px }
+#step { color:var(--rust); font-weight:600 }
+#headline { margin:10px 0 6px; font-size:22px }
+#detail { min-height:5em; overflow-wrap:anywhere }
+pre { overflow-wrap:anywhere; white-space:pre-wrap; color:#ecfcf5; background:var(--code); padding:12px 15px; border-radius:7px; font-size:14px; line-height:1.55; min-height:90px }
+.group { border-top:1px solid var(--line); padding-top:14px }
+#stack,#done { display:flex; gap:5px; align-items:center; flex-wrap:wrap; margin-top:9px }
+#stack { min-height:34px }
+#stack b,.node b { width:31px; height:32px; display:grid; place-items:center; border-radius:5px; background:var(--paper) }
+#stack b:last-child { color:white; background:var(--rust) }
+#done { min-height:60px; align-content:flex-start }
+#done code { padding:2px 7px; border-radius:4px; background:var(--tint); color:var(--teal); font-size:13px }
+#done code.current { color:var(--rust); background:var(--focus) }
+#count { color:var(--teal); font-weight:600 }
+.graph {
+  --row:62px; --left:78px; --fan:38px; --right:88px;
+  position:relative; margin:19px 0; padding:0 var(--right) 0 calc(var(--left) + var(--fan));
+}
+.root,.node { color:var(--muted); border:1px dashed #bac8c6; border-radius:7px; display:flex; align-items:center }
+.root { position:absolute; inset:4px auto 4px 0; width:var(--left); justify-content:center; flex-direction:column; font-weight:600 }
+.slot { height:var(--row); display:flex; align-items:center; position:relative }
+.node { width:100%; height:calc(100% - 8px); padding:0 11px; gap:12px; line-height:1.28 }
+.node code { font-size:15px; font-weight:600 }
+.node small { display:block; font-size:12px; margin-top:3px }
+.ready { background:var(--tint); color:var(--ink); border:1px solid #91bfb1 }
+.ready b { background:var(--teal); color:white }
+.graph .current { border:2px solid var(--rust); background:var(--focus); color:var(--ink) }
+.current b { background:var(--rust); color:white }
+.edge { position:absolute; width:var(--fan); left:calc(-1 * var(--fan)); border-top:2px dashed var(--teal); color:var(--teal) }
+.edge::after,.arc::after { content:""; position:absolute; width:0; height:0; border:5px solid transparent }
+.edge::after { right:0; top:-6px; border-right:0; border-left:7px solid currentColor }
+.arc { position:absolute; right:calc(var(--right) - 39px); width:39px;
+  color:var(--teal); border:2px solid; border-left:0; border-radius:0 8px 8px 0;
+  display:flex; justify-content:flex-end; align-items:center; font-size:12px; font-weight:600 }
+.arc[hidden] { display:none }
+.arc::after { bottom:-6px; left:0; border-left:0; border-right:7px solid currentColor }
+.arc span { transform:translateX(50%); background:var(--sheet); padding:2px }
+#IR { top:calc(.5 * var(--row)); height:calc(var(--row) - 10px) }
+#RL { top:calc(1.5 * var(--row) + 10px); height:calc(var(--row) - 10px) }
+#RU { top:calc(1.5 * var(--row)); height:calc(2 * var(--row)); right:16px; width:calc(var(--right) - 16px) }
+figcaption { display:flex; gap:6px 17px; flex-wrap:wrap; color:var(--muted); font-size:13px }
+figcaption b { color:var(--teal) }
+figcaption strong { color:var(--rust); font-weight:600 }
+footer { margin-top:12px }
+@media (max-width:1000px) {
+  main { padding:18px 14px }
+  article,figure { padding:17px }
+  .graph { --left:65px; --fan:24px; --right:78px }
+  .node { padding:0 7px; gap:7px }
+  .node code { font-size:13px }
+  #stack b { width:26px }
+  #headline { font-size:20px }
+  .row { flex-wrap:wrap; gap:1px 6px }
+}
+@media (max-width:860px) {
+  main { max-width:660px }
+  .workspace { grid-template-columns:100% }
+  .controls { display:grid; grid-template-columns:1fr 1fr; margin:12px 0 }
+  nav { grid-column:1/3; grid-row:1; grid-template-columns:repeat(7,1fr) }
+  button,nav a { height:44px }
+  article { gap:12px }
+  #detail,#done,pre { min-height:0 }
+}
+@media (max-width:500px) {
+  main { padding:12px 8px }
+  article,figure { padding:13px 11px }
+  .node { gap:5px; padding:0 4px }
+  .node code { font-size:clamp(11px,3.4vw,14px) }
+  .node b { width:22px; font-size:13px }
+  .graph { --left:34px; --fan:18px; --right:54px; --row:58px }
+  .root { font-size:13px; writing-mode:vertical-rl; flex-direction:row; gap:8px }
+  .arc { right:calc(var(--right) - 20px); width:20px; font-size:11px }
+  #RU { right:12px; width:calc(var(--right) - 12px) }
+  #stack { gap:3px }
+  #stack b { width:calc((100% - 27px)/10); max-width:31px }
+  pre { font-size:12px }
+}
+</style>
+<main>
+  <header>
+    <div><div class="kicker">METRICFLOW  /  CASE 10</div><h1>12 次出栈，构建指标求值图</h1></div>
+    <small><a href="README.md">源码讲解</a>　<a href="inputs.md">四个入参</a></small>
+  </header>
+  <div class="controls">
+    <button id="prev">← 上一步</button>
+    <nav aria-label="选择回放步骤"></nav>
+    <button id="next">下一步 →</button>
+  </div>
+  <div class="workspace">
+    <article aria-live="polite">
+      <div>
+        <div class="row"><span id="step"></span><small id="line"></small></div>
+        <h2 id="headline"></h2>
+        <p id="detail"></p>
+      </div>
+      <div>
+        <small>本轮伪代码</small>
+        <pre id="snippet"></pre>
+      </div>
+      <section class="group">
+        <div class="row"><h3>待处理栈</h3><small id="upcoming"></small></div>
+        <div id="stack"></div>
+      </section>
+      <section class="group">
+        <div class="row"><h3>已完成的元素 → 节点</h3><small id="size"></small></div>
+        <div id="done"></div>
+      </section>
+    </article>
+    <figure>
+      <div class="row"><h2>指标依赖图</h2><span id="count"></span></div>
+      <div class="graph">
+        <div id="top" class="root">顶层输出<small></small></div>
+        <div id="items"></div>
+        <div class="arc" id="IR" role="img" aria-label="I 依赖 R"><span>输入</span></div>
+        <div class="arc" id="RL" role="img" aria-label="R 依赖分子 L"><span>分子</span></div>
+        <div class="arc" id="RU" role="img" aria-label="R 依赖分母 U"><span>分母</span></div>
+      </div>
+      <figcaption>
+        <strong>橙框为当前项</strong><span>灰框为占位</span><span><b>┄→</b> 顶层透传</span><span><b>⟵</b> 公式依赖</span>
+      </figcaption>
+    </figure>
+  </div>
+  <footer><span>使用左右方向键切换。每步显示操作后的状态，栈的右端最先弹出。</span><code>dfs_me_planner.py</code></footer>
+</main>
+<script>
+const metrics = {
+  I: ["signup_index", "drv_1", "派生"],
+  R: ["orders_per_signup", "drv_0", "比率"],
+  L: ["order_lines", "smp_0", "order_detail"],
+  U: ["user_signups", "smp_1", "user"],
+  G: ["gross_revenue", "smp_2", "order_detail"],
+  Q: ["units_sold", "smp_3", "order_detail"],
+  C: ["calendar_order_lines", "smp_4", "order_detail"]
+};
+// 每行记录单测中本轮结束时的栈、已完成元素（按写入顺序），以及对应源码和讲解。
+const steps = [
+  ["CULQGRI","","67–84","把 7 个请求逆序入栈","栈从右端弹出。把第一个请求 I 放在最右边，它会最先被处理。图里的灰框标出位置，当前还没有求值节点。","stack = list(reversed(top_level_query_elements))"],
+  ["CULQGRIR","","118–142","先记住 I，再去找 R","signup_index 的定义只列出 R。虽然顶层也请求了 R，但它还没有建好。把 I 放回去，再把 R 放到栈顶。","stack.append(I)\nstack.append(R)"],
+  ["CULQGRIRUL","","118–142","R 第一次出栈，等待分子和分母","orders_per_signup 直接依赖 L 和 U。把 R 放回去，逆序压入 U、L，下一轮先处理分子。现在有 10 个栈项，仍然没有节点。","missing = (L, U)\nstack.append(R)\nstack.extend(reversed(missing))"],
+  ["CULQGRIRU","L","99–113","先建分子 L","order_lines 是简单指标，聚合模型为 order_detail。创建 smp_0 并写入完成字典。此时无需为 SUM(1) 单独建节点。","plan.add_node(smp_0)\ndone[L] = smp_0"],
+  ["CULQGRIR","LU","99–113","再建分母 U","user_signups 也对常量 1 求和，但来自 user 模型。现在两项输入都已完成，下一次弹出的 R 可以建节点了。","plan.add_node(smp_1)\ndone[U] = smp_1"],
+  ["CULQGRI","LUR","146–168","R 第二次出栈，创建比率节点","重新展开 R 时，缺失列表已空。遍历全部输入，分别连接 L 和 U，再登记 drv_0。箭头从使用者指向提供者。","missing = ()\nconnect(R, L)\nconnect(R, U)"],
+  ["CULQGR","LURI","146–168","I 只需连接 R","signup_index 只需要 R 的输出。创建 drv_1 和一条直接依赖边。L 和 U 由 R 负责，I 无需再连接它们。","connect(I, R)\ndone[I] = drv_1"],
+  ["CULQG","LURI","87–91","R 第三次出栈，复用已有节点","最初请求的 R 终于到达栈顶。它和 I 展开的 R 对象不同，但规格和查询属性相等。命中 drv_0，节点和边的数量都不变。","if R in done:  # drv_0\n    continue"],
+  ["CULQ","LURIG","99–113","创建收入指标 G","gross_revenue 属于 order_detail。它与 L 来自同一模型，指标规格不同。当前 DFS 为它单独创建 smp_2。","plan.add_node(smp_2)\ndone[G] = smp_2"],
+  ["CUL","LURIGQ","99–113","创建销量指标 Q","units_sold 汇总 quantity。这里登记 smp_3，同源扫描能否合并由后续数据流优化器决定。","plan.add_node(smp_3)\ndone[Q] = smp_3"],
+  ["CU","LURIGQ","87–91","顶层请求再次遇到 L","第 3 轮已经为比率的分子创建 smp_0。这里命中相同的查询元素，跳过建图。顶层稍后会直接指向它。","if L in done:  # smp_0\n    continue"],
+  ["C","LURIGQ","87–91","顶层请求再次遇到 U","第 4 轮建好的 smp_1 也能直接复用。比率和顶层输出需要同一组注册数，分组、日期和维度过滤都相同。","if U in done:  # smp_1\n    continue"],
+  ["","LURIGQC","99–113","栈已清空，七个指标都已完成","calendar_order_lines 也是简单指标。连接时间脊和补零留给后续阶段，此处只创建 smp_4。此刻还缺少顶层输出节点。","plan.add_node(smp_4)\ndone[C] = smp_4"],
+  ["","LURIGQC","172–191","添加顶层入口和 7 条透传边","沿原请求顺序逐项查找已建节点。R 既供 I 计算，也直接输出。左侧 7 条虚线加上右侧 3 条实线，就是返回的整张求值图。","for item in top_level_query_elements:\n    connect(top, done[item])\nreturn plan"]
+];
+const last = steps.length - 1;
+const byId = id => document.getElementById(id);
+const nav = document.querySelector("nav");
+nav.innerHTML = steps.map((_, i) =>
+  `<a href="#${i}">${i === 0 ? "初始" : i === last ? "收尾" : i}</a>`
+).join("");
+
+let index;
+function showStep() {
+  const hash = location.hash.slice(1);
+  index = hash && Number.isInteger(+hash) && +hash >= 0 && +hash <= last ? +hash : last;
+  const [stack, done, lines, headline, detail, snippet] = steps[index];
+  const final = index === last;
+  const current = index && !final ? steps[index - 1][0].at(-1) : "";
+  for (const link of nav.children) {
+    if (link.hash === "#" + index) link.setAttribute("aria-current", "step");
+    else link.removeAttribute("aria-current");
+  }
+  byId("prev").disabled = index === 0;
+  byId("next").disabled = final;
+  byId("step").textContent = final ? "循环结束 · 添加顶层" : index === 0 ? "初始化" : `第 ${index} 轮 · 弹出 ${current}`;
+  byId("line").textContent = `源码第 ${lines} 行`;
+  byId("headline").textContent = headline;
+  byId("detail").textContent = detail;
+  byId("snippet").textContent = snippet;
+  byId("upcoming").textContent = stack ? `栈底 → 栈顶　下一个 ${stack.at(-1)}` : "不再出栈";
+  byId("stack").innerHTML = [...stack].map(k => `<b>${k}</b>`).join("") || "<small>空栈</small>";
+  byId("size").textContent = `${done.length} 条记录`;
+  byId("done").innerHTML = [...done].map(k =>
+    `<code class="${current === k ? "current" : ""}">${k} → ${metrics[k][1]}</code>`
+  ).join("") || "<small>尚未创建指标节点</small>";
+
+  byId("top").className = final ? "root current" : "root";
+  byId("top").querySelector("small").textContent = final ? "tpl_0" : "待建";
+  byId("items").innerHTML = Object.entries(metrics).map(([k, [name, id, type]]) => {
+    const ready = done.includes(k);
+    const edge = final ? `<span class="edge" role="img" aria-label="顶层依赖 ${k}"></span>` : "";
+    return `<div class="slot">${edge}
+      <div class="node ${ready ? "ready" : ""} ${k === current ? "current" : ""}">
+        <b>${k}</b><div><code>${name}</code><small>${ready ? id : "待建"} · ${type}</small></div>
+      </div></div>`;
+  }).join("");
+  // 父项只在所有直接输入完成后建节点并连边。
+  let edges = final ? 7 : 0;
+  for (const arc of document.querySelectorAll(".arc")) {
+    arc.hidden = !done.includes(arc.id[0]);
+    if (!arc.hidden) edges++;
+  }
+  byId("count").textContent = `${done.length + Number(final)} 个节点 · ${edges} 条边`;
+}
+byId("prev").onclick = () => location.hash = index - 1;
+byId("next").onclick = () => location.hash = index + 1;
+window.addEventListener("keydown", event => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === "ArrowLeft") byId("prev").click();
+  if (event.key === "ArrowRight") byId("next").click();
+});
+window.addEventListener("hashchange", showStep);
+showStep();
+</script>
+</html>
