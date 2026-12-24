@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>递归渲染 SQL · MetricFlow 06</title>
+<style>
+:root {
+  --paper:#f5f6f3; --ink:#182c33; --muted:#53656b; --line:#d5dfdb; --sheet:#fff;
+  --teal:#06695d; --tint:#e8f5ef; --rust:#a5430d; --focus:#fff2e4; --code:#173737;
+  --mono:"Cascadia Mono",Consolas,monospace;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif }
+main { max-width:1160px; margin:auto; padding:clamp(14px,3.5vw,44px) 22px 22px }
+header,.row,.controls,footer { display:flex; align-items:center; justify-content:space-between; gap:10px }
+header,footer { flex-wrap:wrap }
+a { color:var(--teal); text-underline-offset:4px }
+h1,h2,h3,p,pre { margin:0 }
+h1 { font-size:clamp(23px,3vw,31px); letter-spacing:.02em }
+h2 { font-size:20px; line-height:1.5 }
+h3 { font-size:15px }
+small,footer { font-size:13px; color:var(--muted) }
+code,pre,.kicker,b { font-family:var(--mono) }
+.kicker { font-size:13px; letter-spacing:.09em; font-weight:600; color:var(--teal) }
+nav { display:grid; grid-template-columns:1.45fr repeat(10,1fr) 1.45fr; gap:5px; flex:1 }
+.controls { margin:18px 0 }
+button,nav a {
+  font-family:inherit; font-weight:600; font-size:14px; color:var(--ink);
+  background:var(--sheet); border:1px solid var(--line); border-radius:6px; height:40px;
+  display:grid; place-items:center; cursor:pointer; text-decoration:none;
+}
+button { padding:0 15px }
+button:disabled { opacity:.48; cursor:default }
+button:enabled:hover,nav a:hover { border-color:var(--teal); background:var(--tint) }
+nav a[aria-current],#next:enabled { background:var(--teal); color:white; border-color:var(--teal) }
+.workspace { display:grid; grid-template-columns: minmax(0, .91fr) minmax(0, 1.09fr); gap:16px }
+article,figure { margin:0; background:var(--sheet); border:1px solid var(--line); border-radius:12px; padding:24px; min-width:0 }
+article { display:flex; flex-direction:column; justify-content:space-between; gap:18px }
+#step { color:var(--rust); font-weight:600 }
+#headline { margin:10px 0 6px; font-size:22px }
+#detail { min-height:5.1em; overflow-wrap:anywhere }
+pre { overflow-wrap:anywhere; white-space:pre-wrap; color:#ecfcf5; background:var(--code); padding:12px 15px; border-radius:7px; font-size:14px; line-height:1.55; min-height:50px }
+.group { border-top:1px solid var(--line); padding-top:14px }
+
+#trace { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:9px; font:13px/1.6 var(--mono); color:var(--muted) }
+#trace code { color:var(--teal); border-radius:4px; background:var(--tint); padding:3px 6px }
+#trace code:last-child { color:var(--rust); background:var(--focus) }
+#answer { margin-top:7px; overflow-wrap:anywhere }
+#answer code { color:var(--teal) }
+#source {overflow-wrap:anywhere}
+#progress {font-size:14px; font-weight:600; color:var(--teal)}
+progress {display:block; width:100%; height:9px; accent-color:var(--teal); margin:10px 0 14px}
+#flow {display:grid; gap:4px; margin:7px 0 12px}
+.block {display:grid; grid-template-columns:1.15fr 1fr 70px; align-items:center; gap:4px; padding:6px 10px; color:var(--muted); border:1px solid var(--line); border-radius:5px; font-size:13px; line-height:1.5; overflow-wrap:anywhere}
+.block span:last-child {text-align:right; font:13px/1.4 var(--mono)}
+.block.ready {background:var(--tint); color:var(--teal); border-color:#badacf}
+.block.active {background:var(--focus); color:var(--rust); border-color:currentColor; box-shadow:inset 0 0 0 1px currentColor}
+.block.skip {border-style:dashed; text-decoration:line-through}
+#excerpt {margin-top:7px; font:13px/1.6 var(--mono); overflow-wrap:anywhere}
+#excerpt div {display:flex; gap:9px}
+#excerpt b {min-width:26px; text-align:right; color:var(--rust)}
+#excerpt code {min-width:0}
+figcaption {font-size:13px; color:var(--muted)}
+figcaption strong {color:var(--rust)}
+footer {margin-top:12px}
+footer span {overflow-wrap:anywhere}
+@media (max-width:500px) {
+  .block {padding:6px; grid-template-columns:1fr 1fr 55px; font-size:12px}
+  .block span:last-child {font-size:12px}
+  #excerpt {font-size:12px}
+}
+@media (max-width:1050px) {
+  main { padding:18px 14px }
+  article,figure { padding:17px }
+
+  .row { flex-wrap:wrap; gap:2px 5px }
+}
+@media (max-width:860px) {
+  main { max-width:660px }
+  .workspace { grid-template-columns:100% }
+  .controls { display:grid; grid-template-columns:1fr 1fr; margin:12px 0 }
+  nav { grid-column:1/3; grid-row:1; grid-template-columns:repeat(6,1fr) }
+  button,nav a { height:44px }
+  article { gap:12px }
+  #detail,pre { min-height:0 }
+}
+@media (max-width:500px) {
+  main { padding:12px 8px }
+  article,figure { padding:13px 10px }
+
+  #headline { font-size:20px }
+  #trace,pre,nav a { font-size:12px }
+  nav { gap:3px }
+}
+</style>
+<main>
+  <header>
+    <div><div class="kicker">METRICFLOW  /  CASE 10  ·  06</div><h1>从 SQL 节点到 337 行查询</h1></div>
+    <small><a href="../index.html">总览</a>　<a href="README.md">源码讲解</a>　<a href="expressions.md">表达式与参数</a></small>
+  </header>
+  <div class="controls">
+    <button id="prev">← 上一步</button>
+    <nav aria-label="选择回放步骤"></nav>
+    <button id="next">下一步 →</button>
+  </div>
+  <div class="workspace">
+    <article aria-live="polite">
+      <div>
+        <div class="row"><span id="step"></span><small id="source"></small></div>
+        <h2 id="headline"></h2>
+        <p id="detail"></p>
+      </div>
+      <section class="group">
+        <h3>本步调用或交接</h3>
+        <div id="trace"></div>
+      </section>
+      <div>
+        <small>本步伪代码</small>
+        <pre id="snippet"></pre>
+      </div>
+      <section class="group">
+        <h3>对照调试器</h3>
+        <p id="answer"></p>
+      </section>
+      <section class="group">
+        <div class="row"><h3 id="sample"></h3><a href="../case-10.sql">完整 SQL</a></div>
+        <div id="excerpt"></div>
+      </section>
+    </article>
+    <figure>
+      <div class="row"><h2>SQL 片段在文件里的位置</h2><span id="progress"></span></div>
+      <progress id="meter" max="42" value="0" aria-label="已返回的 SQL 节点数"></progress>
+      <small>子句与用途　 /　 节点或别名　 /　 行号</small>
+      <div id="flow"></div>
+      <figcaption><strong>橙色为本步关注项</strong>，绿色为已处理，灰色为后续片段。根 WHERE 为空。进度按计划节点返回次数累计，不含表达式。定义间的空行略去。</figcaption>
+    </figure>
+  </div>
+  <footer>
+    <a href="../sql-optimization/index.html#7">← 05 · SQL 优化</a>
+    <span>按左右方向键切换。行号中的“计划”指 sql_plan_renderer.py，“表达式”指 expr_renderer.py。</span>
+    <a href="../execution-plan/index.html#0">07 · 执行任务 →</a>
+  </footer>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+// 每步记录标题、讲解、调用路径、示意代码、调试提示、已返回的节点数和摘录行号。
+const frames = [
+  ["入口","计划 54–56","从 ss_449 的入口开始","第 5 篇优化后已有 24 个 SELECT、4 个 CTE 定义和 14 个表引用。现在要把它们写成一条 PostgreSQL 查询，并同时返回绑定参数。","sqp_0 ss_449","return sql_query_plan.render_node.accept(self)","先看根的 parent_nodes。排在最前面的是 ss_427，真正先渲染的上游却是 cte_16。",0,[]],
+  ["说明","计划 364–366","九个子句位置，先处理说明","顶层先把 description 的三行文字加上注释前缀。随后在 WITH 处暂停，等待四个 CTE 定义全部返回，才会处理最外层的 SELECT。","ss_449 description","self._render_description_section(node.description)","第 2 行提到 Limit 20，只是一行说明。真正的 LIMIT 在第 337 行。",0,[1,2,3]],
+  ["来源","计划 112–147","先拿到一行表名，再拼出定义","cte_16 递归访问 ss_428，表节点 tfc_82 最先返回。子 SELECT 先缩进，外面再包上定义名和括号。cte_17 用同样方式写出用户来源。","cte_16 ss_428 tfc_82","result = node.select_statement.accept(self)","两个定义共返回 6 个节点。表名写在定义尾部，却比完整的定义更早返回。",6,[4,8,14,17,21,28]],
+  ["分母","计划 199–236","注册数引用已写好的用户来源","第三个定义 cm_8_cte 内部从 sma_10002_cte 读取注册数据。遇到表引用时直接取名字，无须重新渲染用户定义。","cte_18 ss_431 ss_430 tfc_86","table = from_source.as_sql_table_node.accept(self)","先在子层按日期筛选，外层再按地区和 VIP 筛选并聚合。两处 WHERE 都写在这一段里。",10,[31,40,50,51,53]],
+  ["比率","表达式 365–384","让 PostgreSQL 写出比率","第四个定义 ss_436 的输入有分子和分母两列。递归渲染两列后，给分母包上 NULLIF，再把两边转成 DOUBLE PRECISION。","cte_19 ss_436 orders_per_signup","rendered = self.render_sql_expr(node.denominator)","第 66 行只出现一次。第 73、74 行是供它使用的上游列，来自 ss_435。至此四个 CTE 定义都已完成。",19,[60,66,73,74]],
+  ["投影","计划 165–197","先写十个输出列","根继续处理 SELECT。列序已在上游按 INPUT_ORDER 排好，顺序是地区、日期、VIP，再按请求输出七个指标。","ss_449 select_columns","expr = self.EXPR_RENDERER.render_sql_expr(select_column.expr)","第 135 行可以使用 subq_27.signup_index，因为表达式已记录输入别名。此刻 ss_427 还没有开始渲染。",19,[131,135,136,141]],
+  ["指数","计划 229–236","第一路给比率乘以 100","ss_427 先写指数，再进入 ss_426。后者只需读取 cm_9_cte。子查询逐层加括号、缩进和别名，整个 FROM 段才返回给根。","ss_427 ss_426 tfc_88","result = self._render_node(from_source)","返回顺序是 tfc_88、ss_426、ss_427。文件里的乘法在前，供它使用的比率列在后。",22,[142,148,156,157,158]],
+  ["复用","计划 255–287","第二路直接显示同一个比率","进入第一个 JOIN 的右侧 ss_437，再读一次 cm_9_cte。得到右侧 SQL 后，表达式渲染器再处理按三个分组键相等的 ON 条件。","ss_437 tfc_89 cm_9_cte","right = self._render_node(join_description.right_source)","第 156 和 166 行来自两个表引用，它们的名字相同。定义体 ss_436 只渲染一次。",24,[159,166,167,168,170]],
+  ["合并","计划 255–287","三个订单指标共用一路","第二个 JOIN 的右侧 ss_440 同时提供收入、销量和明细数。这是第 2 篇扫描优化的结果。第三个 JOIN 的右侧 ss_441 直接读取注册数。","ss_449 ss_440、ss_441","on = self.EXPR_RENDERER.render_sql_expr(join_description.on_condition)","前面某路可能缺少分组值。后续 ON 使用 COALESCE 从已有输入找键值，相关表达式已在计划中确定。",31,[176,185,186,187,229,236]],
+  ["日历","计划 255–297","日历分支的两种关联","最后一路在内部以时间脊为左侧执行 LEFT OUTER JOIN，重新检查日期、地区和 VIP，再补零。它和其余报表分支在顶层用 FULL OUTER JOIN 对齐。","ss_448 ss_447 ss_446","result = self._render_where(node.where)","根的 where 为空，仍能在第 321 行找到子层过滤。上游 41 个节点已返回，等待根收尾。",41,[246,252,276,279,321]],
+  ["收尾","计划 299–360","只在最外层排序、限行","当前层没有 WHERE。接着渲染三项分组表达式、三项排序和一个 LIMIT。只有收入带 DESC。整个计划只有这一处结果上限。","ss_449 GROUP_BY ORDER_BY LIMIT","items.append(sql + (' DESC' if order_by.desc else ''))","GROUP BY 的第一项是日期，输出第一列是地区。分组顺序、列序、结果排序分别由不同字段决定。",41,[332,336,337]],
+  ["交接","计划 376–382","把八个有效片段交还调用者","根过滤掉空的 WHERE，以换行拼接其余片段。参数随文本逐层返回。现在第 7 篇可以把整条查询放入任务 rsq_0。","ss_449 SqlPlanRenderResult rsq_0","sql = '\\n'.join(part.sql for part in valid)\nparams = SqlBindParameterSet.merge_iterable(\n    part.bind_parameter_set for part in valid\n)","带说明共 337 行，去说明后 285 行，绑定项为 0。单测执行的是 explain()，并未提交这条 SQL。",42,[]],
+];
+const sections = [
+  [1,"说明","ss_449","1–3"],
+  [2,"WITH · 订单","sma_10001_cte","4–15"],
+  [2,"用户","sma_10002_cte","17–29"],
+  [3,"注册数","cm_8_cte","31–58"],
+  [4,"比率定义","cm_9_cte","60–129"],
+  [5,"SELECT","10 列","131–141"],
+  [6,"FROM · 指数","subq_27","142–158"],
+  [7,"JOIN · 比率","subq_28","159–175"],
+  [8,"三项订单指标","subq_38","176–228"],
+  [8,"注册数","subq_39","229–245"],
+  [9,"日历明细数","subq_57","246–331"],
+  [10,"WHERE","根为空","—"],
+  [10,"分组、排序、限行","GROUP BY …","332–337"],
+];
+// 节选自上级目录的 case-10.sql，移除每行的外侧缩进，便于离线阅读。
+const excerpts = {
+  "1": "-- Combine Aggregated Outputs",
+  "2": "-- Order By ['metric_time__day', 'gross_revenue', 'user__region'] Limit 20",
+  "3": "-- Write to DataTable",
+  "4": "WITH sma_10001_cte AS (",
+  "8": "DATE_TRUNC('day', ordered_at) AS metric_time__day",
+  "14": "FROM rendered_query_1.order_detail order_detail_src_10000",
+  "17": ", sma_10002_cte AS (",
+  "21": "DATE_TRUNC('day', created_at) AS metric_time__day",
+  "28": "FROM rendered_query_1.user user_src_10000",
+  "31": ", cm_8_cte AS (",
+  "40": ", SUM(user_signups) AS user_signups",
+  "50": "FROM sma_10002_cte",
+  "51": "WHERE metric_time__day BETWEEN '2024-01-01' AND '2024-01-07'",
+  "53": "WHERE (user__region IN ('east', 'west')) AND (user__vip_flag)",
+  "60": ", cm_9_cte AS (",
+  "66": ", CAST(order_lines AS DOUBLE PRECISION) / CAST(NULLIF(user_signups, 0) AS DOUBLE PRECISION) AS orders_per_signup",
+  "73": ", MAX(subq_17.order_lines) AS order_lines",
+  "74": ", MAX(cm_8_cte.user_signups) AS user_signups",
+  "131": "SELECT",
+  "135": ", MAX(subq_27.signup_index) AS signup_index",
+  "136": ", MAX(subq_28.orders_per_signup) AS orders_per_signup",
+  "141": ", COALESCE(MAX(subq_57.calendar_order_lines), 0) AS calendar_order_lines",
+  "142": "FROM (",
+  "148": ", orders_per_signup * 100 AS signup_index",
+  "156": "FROM cm_9_cte",
+  "157": ") subq_26",
+  "158": ") subq_27",
+  "159": "FULL OUTER JOIN (",
+  "166": "FROM cm_9_cte",
+  "167": ") subq_28",
+  "168": "ON",
+  "170": "subq_27.user__region = subq_28.user__region",
+  "176": "FULL OUTER JOIN (",
+  "185": ", SUM(gross_revenue) AS gross_revenue",
+  "186": ", SUM(units_sold) AS units_sold",
+  "187": ", SUM(order_lines) AS order_lines",
+  "229": "FULL OUTER JOIN (",
+  "236": "FROM cm_8_cte",
+  "246": "FULL OUTER JOIN (",
+  "252": ", COALESCE(__calendar_order_lines, 0) AS calendar_order_lines",
+  "276": "FROM rendered_query_1.mf_time_spine time_spine_src_10000",
+  "279": "LEFT OUTER JOIN (",
+  "321": "WHERE (user__region IN ('east', 'west')) AND (user__vip_flag)",
+  "332": "GROUP BY",
+  "336": "ORDER BY metric_time__day, gross_revenue DESC, user__region",
+  "337": "LIMIT 20"
+};
+const nav = document.querySelector("nav");
+const last = frames.length - 1;
+nav.innerHTML = frames.map(([label,,title], i) =>
+  `<a href="#${i}" title="${title}" aria-label="第 ${i} 步 · ${label}">${i === 0 || i === last ? label : i}</a>`
+).join("");
+let index;
+function showStep() {
+  const hash = Number(location.hash.slice(1));
+  index = Number.isInteger(hash) && hash >= 0 && hash <= last ? hash : 0;
+  const [label, source, title, detail, trace, snippet, answer, count, lines] = frames[index];
+  for (const link of nav.children) {
+    if (link.hash === "#" + index) link.setAttribute("aria-current", "step");
+    else link.removeAttribute("aria-current");
+  }
+  byId("prev").disabled = index === 0;
+  byId("next").disabled = index === last;
+  byId("step").textContent = `${index} / ${last} · ${label}`;
+  byId("source").textContent = source + " 行";
+  byId("headline").textContent = title;
+  byId("detail").textContent = detail;
+  byId("trace").innerHTML = trace.split(" ").map(item => `<code>${item}</code>`).join(" → ");
+  byId("snippet").textContent = snippet;
+  byId("answer").textContent = answer;
+  byId("progress").textContent = `${count} / 42 已返回`;
+  byId("meter").value = count;
+  byId("flow").innerHTML = sections.map(([step, name, alias, range]) => {
+    const state = step === index ? "active" : step < index ? "ready" : "";
+    return `<div class="block ${state} ${range === "—" ? "skip" : ""}"><span>${name}</span><code>${alias}</code><span>${range}</span></div>`;
+  }).join("");
+  byId("sample").textContent = lines.length ? "从文件中摘取的行" : index === last ? "交给任务的内容" : "根的直接父节点顺序";
+  const sample = byId("excerpt");
+  if (lines.length) {
+    sample.innerHTML = lines.map(n => `<div><b>${n}</b><code>${excerpts[n]}</code></div>`).join("");
+  } else {
+    sample.textContent = index === last ? "sql · 337 行，bind_parameter_set.param_items = ()" :
+      "ss_427、ss_437、ss_440、ss_441、ss_448，随后才是 cte_16 至 cte_19。";
+  }
+}
+byId("prev").onclick = () => location.hash = index - 1;
+byId("next").onclick = () => location.hash = index + 1;
+window.addEventListener("keydown", event => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === "ArrowLeft") byId("prev").click();
+  if (event.key === "ArrowRight") byId("next").click();
+});
+window.addEventListener("hashchange", showStep);
+showStep();
+</script>
+</html>

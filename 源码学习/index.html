@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>MetricFlow 源码学习 · 一张报表，四种计划</title>
+<style>
+:root {
+  --paper:#f5f6f3; --ink:#182c33; --muted:#50656b; --line:#d5dfdb;
+  --teal:#06695d; --pale:#e8f5ef; --rust:#a5430d; --mono:"Cascadia Mono",Consolas,monospace;
+}
+* {box-sizing:border-box}
+body {margin:0; background:var(--paper); color:var(--ink); font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+main {width:min(1130px,100%); padding:30px 22px; margin:auto}
+header,.bar,.links,footer,.topics {display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
+h1,h2,p,ol {margin:0}
+h1 {font-size:clamp(23px,3vw,32px); letter-spacing:.02em; margin:4px 0}
+h2 {font-size:20px}
+a {color:var(--teal); text-underline-offset:4px}
+a:hover {text-decoration-thickness:2px}
+header p,footer {color:var(--muted); font-size:14px}
+small,code,.num {font:600 13px/1.5 var(--mono); color:var(--teal); overflow-wrap:anywhere}
+small {letter-spacing:.08em}
+.plans {display:grid; grid-template-columns:repeat(4,1fr); background:#153d3b; margin:22px 0 30px; border-radius:10px; padding:20px 0}
+.plan {display:grid; align-content:center; gap:4px; position:relative; padding:0 clamp(14px,3.8vw,43px); color:white}
+.plan:not(:last-child):after {content:"→"; position:absolute; top:50%; right:0; transform:translateY(-50%); color:#8ec8b4; font:26px var(--mono)}
+.plan strong {font:600 30px/1 var(--mono); margin-right:9px}
+.plan code {font-weight:400; color:#c0e6da}
+.topics {gap:5px}
+button {font:inherit; font-size:14px; font-weight:600; border:1px solid var(--line); background:white; color:var(--ink); padding:7px 16px; border-radius:6px; cursor:pointer}
+button:hover {border-color:var(--teal)}
+button[aria-pressed=true] {border-color:var(--teal); background:var(--teal); color:white}
+#question {margin:9px 0 15px; color:var(--muted)}
+ol {padding:0; list-style:none; background:white; border:1px solid var(--line); border-radius:10px}
+li {display:grid; grid-template-columns:275px 1fr auto; align-items:center; gap:18px; padding:15px 22px}
+li + li {border-top:1px solid var(--line)}
+li:hover {background:#fafdfb}
+.lesson {display:flex; align-items:center; gap:13px; font-size:16px; font-weight:600; color:var(--ink); text-decoration:none}
+.lesson:hover {color:var(--teal); text-decoration:underline}
+.num {background:var(--pale); height:34px; width:34px; display:grid; place-items:center; border-radius:50%; flex-shrink:0}
+.note a,.note code {color:var(--rust)}
+.note a {text-decoration:underline dotted; text-underline-offset:3px}
+.note a:hover {text-decoration-style:solid}
+.note p {color:#344d54; margin-top:3px; font-size:14px; overflow-wrap:anywhere}
+.play {text-decoration:none; padding:7px 11px; border:1px solid #b7d3c8; border-radius:5px; font-size:14px; font-weight:600; white-space:nowrap}
+.play:hover {background:var(--pale)}
+footer {margin-top:16px; gap:7px}
+@media(max-width:900px){
+  .plan {padding:0 16px}
+  li {grid-template-columns:245px 1fr auto; gap:10px; padding:14px}
+}
+@media(max-width:760px){
+  main {padding:18px 12px}
+  .plans {grid-template-columns:1fr 1fr; row-gap:18px; margin:16px 0 20px}
+  .plan:not(:last-child):after {content:none}
+  li {grid-template-columns:1fr auto; padding:13px}
+  .lesson {font-size:15px; gap:8px}
+  .num {width:27px; height:27px}
+  .note {grid-column:1/-1; grid-row:2}
+  .topics {width:100%}
+  button {flex:1; padding:8px 2px; font-size:13px}
+  .plan code {font-size:11px}
+  .plans {grid-template-columns:1.07fr 1fr}
+  .plan {padding:0 10px; font-size:13px}
+  .plan strong {font-size:23px; margin-right:5px}
+  .play {font-size:13px; padding:6px 8px}
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <small>METRICFLOW　/　CASE 10　·　源码学习</small>
+      <h1>一张报表，四种计划</h1>
+      <p>点篇名读讲解，点橙色链接定位步骤，或从头回放。</p>
+    </div>
+    <div class="links"><a href="README.md">调用顺序与断点</a><a href="case-10.sql">完整 SQL</a></div>
+  </header>
+  <section class="plans" aria-label="本例四份计划的节点规模，数据流和 SQL 取优化后的结果">
+    <div class="plan"><div><strong>8</strong>求值节点</div><code>MetricEvaluationPlan</code></div>
+    <div class="plan"><div><strong>48</strong>数据流节点</div><code>DataflowPlan</code></div>
+    <div class="plan"><div><strong>42</strong>SQL 节点</div><code>SqlPlan</code></div>
+    <div class="plan"><div><strong>1</strong>执行任务</div><code>ExecutionPlan</code></div>
+  </section>
+  <div class="bar">
+    <h2>选一条线索，串起七篇</h2>
+    <div class="topics" role="group" aria-label="切换追踪内容">
+      <button type="button" data-key="ratio">比率与指数</button>
+      <button type="button" data-key="calendar">日历与补零</button>
+      <button type="button" data-key="output">列序与限行</button>
+    </div>
+  </div>
+  <p id="question" aria-live="polite"></p>
+  <ol>
+    <li>
+      <a class="lesson" href="metric-evaluation-dfs/README.md"><span class="num">01</span>构建指标求值图</a>
+      <div class="note"><a><code></code> ↗</a><p></p></div>
+      <a class="play" href="metric-evaluation-dfs/index.html#0" aria-label="回放第 1 篇">回放 →</a>
+    </li>
+    <li>
+      <a class="lesson" href="dataflow-plan-dfs/README.md"><span class="num">02</span>从指标到数据流</a>
+      <div class="note"><a><code></code> ↗</a><p></p></div>
+      <a class="play" href="dataflow-plan-dfs/index.html#0" aria-label="回放第 2 篇">回放 →</a>
+    </li>
+    <li>
+      <a class="lesson" href="dataflow-to-sql/README.md"><span class="num">03</span>数据流到 SQL 节点</a>
+      <div class="note"><a><code></code> ↗</a><p></p></div>
+      <a class="play" href="dataflow-to-sql/index.html#0" aria-label="回放第 3 篇">回放 →</a>
+    </li>
+    <li>
+      <a class="lesson" href="cte-branches/README.md"><span class="num">04</span>公共分支与 CTE</a>
+      <div class="note"><a><code></code> ↗</a><p></p></div>
+      <a class="play" href="cte-branches/index.html#0" aria-label="回放第 4 篇">回放 →</a>
+    </li>
+    <li>
+      <a class="lesson" href="sql-optimization/README.md"><span class="num">05</span>SQL 优化的三轮改写</a>
+      <div class="note"><a><code></code> ↗</a><p></p></div>
+      <a class="play" href="sql-optimization/index.html#0" aria-label="回放第 5 篇">回放 →</a>
+    </li>
+    <li>
+      <a class="lesson" href="sql-renderer/README.md"><span class="num">06</span>递归渲染 SQL</a>
+      <div class="note"><a><code></code> ↗</a><p></p></div>
+      <a class="play" href="sql-renderer/index.html#0" aria-label="回放第 6 篇">回放 →</a>
+    </li>
+    <li>
+      <a class="lesson" href="execution-plan/README.md"><span class="num">07</span>从 SQL 到执行任务</a>
+      <div class="note"><a><code></code> ↗</a><p></p></div>
+      <a class="play" href="execution-plan/index.html#0" aria-label="回放第 7 篇">回放 →</a>
+    </li>
+  </ol>
+  <footer>
+    <span>篇号是阅读顺序。第 4 篇讲的 CTE 筛选与生成，分别发生在第 3 篇转换前和转换中。</span>
+    <a href="../custom_tests/rendered_query_1/test_rendered_query_1.py#L256">查看单测</a>
+  </footer>
+</main>
+<script>
+const topics = {
+  ratio: {
+    steps: [13,15,6,9,4,4,4],
+    question: "指数要用比率，报表也要直接显示它。两处使用怎样共用一份定义？",
+    rows: [
+      ["drv_1 → drv_0 ← tpl_0", "指数和顶层报表都要求比率。先找到同一个求值节点，再沿它的两条依赖边找到明细数和注册数。"],
+      ["cm_2 → cm_9", "第二次 DFS 为比率只建一次分支。扫描优化重建相关节点，接下来按 cm_9 跟踪这一路。"],
+      ["ss_187 · ss_188 · ss_190", "递归先拿到两路聚合数据，才能构造除法表达式。比率定义和两处读取各有自己的 SELECT。"],
+      ["cm_9_cte", "沿多条路径找到共享的 cm_9。第一次生成定义，再次请求时复制读取节点。两处读取引用同一个名字。"],
+      ["77 → 42", "优化器裁掉多余列、合并部分子查询。比率仍有两个使用者，四份 CTE 定义都留下来。"],
+      ["SQL · 66 / 148 / 166", "先找到带 NULLIF 的除法，再看指数乘以 100。报表还会从同一个 CTE 直接取出比率。"],
+      ["ep_0 · rsq_0", "两列都在同一条 SELECT 中。四个 CTE 随整条 SQL 放入一个任务，单测读取文本后结束。"],
+    ]
+  },
+  calendar: {
+    steps: [12,12,9,1,1,9,11],
+    question: "明细数已经算过，日历明细数为何还要独立计算？补零能保证每天都有结果吗？",
+    rows: [
+      ["smp_0 / smp_4", "普通明细数和日历明细数都从订单取值。它们的指标规格不同，在求值图里保留两个叶子。"],
+      ["am_4 → jts_0 → ctr_6 → wcc_5", "日历分支聚合后接入时间脊，再限制日期、检查地区和 VIP。普通分支没有这段操作。"],
+      ["cm_13", "递归访问日历分支时，时间脊提供连续日期，事实分支提供计数。用日期关联后才能对缺失的值补零。"],
+      ["sma_10001_cte / sma_10002_cte", "日历分支可复用订单和用户的公共输入。只供日历分支使用的时间脊独立读表。"],
+      ["LEFT OUTER JOIN", "裁列要保留关联日期、分组列和过滤所需字段。连接之后仍要检查地区和 VIP，这一步会影响留下哪些行。"],
+      ["SQL · 252 / 276 / 321", "从第 276 行的时间脊读到第 321 行的筛选，再回外层看第 252 行的 COALESCE。补值只作用于保留下来的行。"],
+      ["DuckDB · 3 行结果", "原测试只检查 SQL。独立实验中西区 2 日有注册、无订单，日历明细数为零。没有任何数据的日期并未自动出现在报表中。"],
+    ]
+  },
+  output: {
+    steps: [0,14,11,7,5,10,6],
+    question: "七个指标、五路输入、十个输出列和二十行上限，分别在哪一层确定？",
+    rows: [
+      ["7 项指标 + 3 个分组", "请求列出七个指标。日期放在地区和 VIP 标记之间，这个次序稍后会在最外层恢复。"],
+      ["cao_3 → obl_1 → wrd_1", "扫描优化把三项兼容的计算合并到一路。五路在顶层汇合后才排序和限行，避免分支各自先截断。"],
+      ["INPUT_ORDER", "外层按用户请求排列输出列。内部 SELECT 可以按计算需要组织列，数据流分支顺序也不必等于显示顺序。"],
+      ["4 个 CTE", "是否生成命名子查询取决于上游的共享关系。CTE 的定义顺序、分支的访问顺序和结果列序各有用途。"],
+      ["980 → 254 → 108 → 108", "统计每一层 SELECT 的输出列并求和，能看到裁剪效果。单看最外层，四个阶段始终都是十列。"],
+      ["SQL · 131–141 / 336–337", "最外层先列三个分组，再列七个指标。排序依次为日期升序、收入降序、地区升序，LIMIT 20 放在最后。"],
+      ["query.named_selects", "测试从生成的 SQL 解析出列名，并逐项核对顺序、排序和行数上限。实际返回行数还取决于数据。"],
+    ]
+  },
+};
+const buttons = document.querySelectorAll("button");
+function showTopic() {
+  const requested = location.hash.slice(1);
+  const key = Object.hasOwn(topics, requested) ? requested : "ratio";
+  const topic = topics[key];
+  for (const button of buttons) {
+    button.setAttribute("aria-pressed", String(button.dataset.key === key));
+  }
+  document.getElementById("question").textContent = topic.question;
+  document.querySelectorAll(".note").forEach((note, i) => {
+    const [sample, explanation] = topic.rows[i];
+    const jump = note.querySelector("a");
+    jump.href = note.parentElement.querySelector(".play").href;
+    jump.hash = String(topic.steps[i]);
+    jump.title = "直达第 " + (i + 1) + " 篇 · " + sample;
+    note.querySelector("code").textContent = sample;
+    note.querySelector("p").textContent = explanation;
+  });
+}
+for (const button of buttons) {
+  button.onclick = () => location.hash = button.dataset.key;
+}
+window.addEventListener("hashchange", showTopic);
+showTopic();
+</script>
+</body>
+</html>

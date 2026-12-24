@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>从数据流到 SQL 结构 · MetricFlow 03</title>
+<style>
+:root {
+  --paper:#f5f6f3; --ink:#182c33; --muted:#53656b; --line:#d5dfdb; --sheet:#fff;
+  --teal:#06695d; --tint:#e8f5ef; --rust:#a5430d; --focus:#fff2e4; --code:#173737;
+  --mono:"Cascadia Mono",Consolas,monospace;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif }
+main { max-width:1160px; margin:auto; padding:clamp(14px,3.5vw,44px) 22px 22px }
+header,.row,.controls,footer { display:flex; align-items:center; justify-content:space-between; gap:10px }
+header,footer { flex-wrap:wrap }
+a { color:var(--teal); text-underline-offset:4px }
+h1,h2,h3,p,pre { margin:0 }
+h1 { font-size:clamp(23px,3vw,31px); letter-spacing:.02em }
+h2 { font-size:20px; line-height:1.5 }
+h3 { font-size:15px }
+small,footer { font-size:13px; color:var(--muted) }
+code,pre,.kicker,b { font-family:var(--mono) }
+.kicker { font-size:13px; letter-spacing:.09em; font-weight:600; color:var(--teal) }
+nav { display:grid; grid-template-columns:1.45fr repeat(12,1fr) 1.45fr; gap:5px; flex:1 }
+.controls { margin:18px 0 }
+button,nav a {
+  font-family:inherit; font-weight:600; font-size:14px; color:var(--ink);
+  background:var(--sheet); border:1px solid var(--line); border-radius:6px; height:40px;
+  display:grid; place-items:center; cursor:pointer; text-decoration:none;
+}
+button { padding:0 15px }
+button:disabled { opacity:.48; cursor:default }
+button:enabled:hover,nav a:hover { border-color:var(--teal); background:var(--tint) }
+nav a[aria-current],#next:enabled { background:var(--teal); color:white; border-color:var(--teal) }
+.workspace { display:grid; grid-template-columns: minmax(0, .91fr) minmax(0, 1.09fr); gap:16px }
+article,figure { margin:0; background:var(--sheet); border:1px solid var(--line); border-radius:12px; padding:24px; min-width:0 }
+article { display:flex; flex-direction:column; justify-content:space-between; gap:18px }
+#step { color:var(--rust); font-weight:600 }
+#headline { margin:10px 0 6px; font-size:22px }
+#detail { min-height:6.6em; overflow-wrap:anywhere }
+pre { overflow-wrap:anywhere; white-space:pre-wrap; color:#ecfcf5; background:var(--code); padding:12px 15px; border-radius:7px; font-size:14px; line-height:1.55; min-height:90px }
+.group { border-top:1px solid var(--line); padding-top:14px }
+
+#trace { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:9px; font:13px/1.6 var(--mono); color:var(--muted) }
+#trace code { color:var(--teal); border-radius:4px; background:var(--tint); padding:3px 6px }
+#trace code:last-child { color:var(--rust); background:var(--focus) }
+#answer { margin-top:7px; overflow-wrap:anywhere }
+#answer code { color:var(--teal) }
+#figureTitle { font-size:19px }
+#progress { color:var(--teal); font-weight:600; font-size:14px }
+#flow { margin:16px 0 12px }
+.layer { display:grid; gap:6px; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr) }
+.node { border:1px dashed #b7c8c3; background:#fcfdfc; border-radius:7px; text-align:center; color:var(--muted); padding:7px 1px; font-size:13px; line-height:1.38 }
+.node b { display:block; color:inherit; font-size:14px }
+.node span { display:block; font:13px/1.4 var(--mono); margin-top:3px }
+.node.ready { background:var(--tint); color:var(--teal); border:1px solid #91bfb1 }
+.node.active { background:var(--focus); border:1px solid var(--rust); color:var(--rust); box-shadow:inset 0 0 0 1px var(--rust) }
+.flowline { display:flex; justify-content:center; align-items:center; gap:8px; font-size:12px; line-height:24px; color:var(--muted) }
+.flowline b { color:var(--teal); font-size:17px }
+.sequence { display:flex; align-items:center; gap:6px; color:var(--teal) }
+.sequence .node { flex:1 }
+#register { font-size:13px; line-height:1.8; color:var(--muted); overflow-wrap:anywhere; margin-top:4px }
+#register code { color:var(--teal); display:inline-block; margin-right:10px }
+figcaption { font-size:13px; color:var(--muted); line-height:1.7 }
+figcaption strong { color:var(--rust) }
+footer { margin-top:12px }
+@media (max-width:1050px) {
+  main { padding:18px 14px }
+  article,figure { padding:17px }
+  .node { font-size:12px }
+  .node b,.node span { font-size:12px }
+  .row { flex-wrap:wrap; gap:2px 5px }
+}
+@media (max-width:860px) {
+  main { max-width:660px }
+  .workspace { grid-template-columns:100% }
+  .controls { display:grid; grid-template-columns:1fr 1fr; margin:12px 0 }
+  nav { grid-column:1/3; grid-row:1; grid-template-columns:repeat(7,1fr) }
+  button,nav a { height:44px }
+  article { gap:12px }
+  #detail,pre { min-height:0 }
+}
+@media (max-width:500px) {
+  main { padding:12px 8px }
+  article,figure { padding:13px 10px }
+  .layer { gap:3px }
+  .node { padding:6px 0; font-size:11px }
+  .node b,.node span { font-size:11px }
+  #headline { font-size:20px }
+  #trace,pre,nav a { font-size:12px }
+  nav { gap:3px }
+}
+</style>
+<main>
+  <header>
+    <div><div class="kicker">METRICFLOW  /  CASE 10  ·  03</div><h1>从数据流到 SQL 查询结构</h1></div>
+    <small><a href="../index.html">总览</a>　<a href="README.md">源码讲解</a>　<a href="columns.md">列映射</a></small>
+  </header>
+  <div class="controls">
+    <button id="prev">← 上一步</button>
+    <nav aria-label="选择回放步骤"></nav>
+    <button id="next">下一步 →</button>
+  </div>
+  <div class="workspace">
+    <article aria-live="polite">
+      <div>
+        <div class="row"><span id="step"></span><small id="source"></small></div>
+        <h2 id="headline"></h2>
+        <p id="detail"></p>
+      </div>
+      <section class="group">
+        <h3 id="direction"></h3>
+        <div id="trace"></div>
+      </section>
+      <div>
+        <small>本步伪代码</small>
+        <pre id="snippet"></pre>
+      </div>
+      <section class="group">
+        <h3>对照调试器</h3>
+        <p id="answer"></p>
+      </section>
+    </article>
+    <figure>
+      <div class="row"><h2 id="figureTitle">比率与指数怎样回到报表</h2><span id="progress"></span></div>
+      <div id="flow"></div>
+      <section class="group">
+        <h3 id="registryTitle"></h3>
+        <div id="register"></div>
+      </section>
+      <figcaption><strong>橙框为本步关注项。</strong> 绿色为已生成，灰色为待返回。图中只展开关键操作，箭头朝数据的使用者。下方五路分别是顶层的五个输入。</figcaption>
+    </figure>
+  </div>
+  <footer>
+    <a href="../dataflow-plan-dfs/index.html#15">← 02 · 数据流</a>
+    <span>按左右方向键回放。编号来自本例单次运行。</span>
+    <a href="../cte-branches/index.html#0">04 · 公共分支与 CTE →</a>
+  </footer>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+// 一步聚焦一个转换动作，多个连续投影合并展示。行号对应标题旁的源码文件。
+const frames = [
+  ["准备", "dataflow_to_sql.py · 129", "从上篇的五路结果开始",
+   "请求共七个指标。优化后的数据流已把收入、销量和直接展示的明细数合到一路。O5 先找出四个 CTE 候选，再从报表输出端构造 SQL。",
+   "dfpo_0 wrd_1", "输出端", "candidates = find_common_branches(plan)\nvisitor = DataflowNodeToSqlCteVisitor(...)",
+   "候选集合已有 4 项，已生成的 CTE 仍是 0 个。", "wrd"],
+  ["进入", "dataflow_to_sql.py · 220", "先问报表需要哪些输入",
+   "wrd_1 要排序后的结果，obl_1 要五路组合，cao_3 的第一路是指数。指数依赖比率，比率又依赖分子和分母。每层调用都在等待上游返回。",
+   "wrd_1 obl_1 cao_3 cm_10 cm_9 cao_2", "向上游请求", "data_set = wrd_1.accept(visitor)\n# 父节点改走缓存入口\nresult = self.get_output_data_set(parent)",
+   "根节点直接 accept。上游 47 个不同节点才会写入普通缓存。", "wrd obl top i r pair"],
+  ["读源", "dataflow_to_subquery.py · 387", "第一次碰到已有 SELECT",
+   "沿分子进入订单明细。rss_10001 复制源数据集已有的 SELECT，并保留语义列信息。回到时间变换节点时，生成第一个 CTE。订单主支随后再限制日期。",
+   "cao_2 cm_7 am_0 … ctr_0 sma_10001 rss_10001", "下探至第一个读源", "source = node.data_set\nselect = source.checked_sql_select_node.copy()\nreturn SqlDataSet(source.instance_set, select)",
+   "ss_158 返回 37 列。sma_10001 生成的读取投影有 48 列，后续还能裁剪。", "l"],
+  ["分子", "dataflow_to_subquery.py · 550", "从明细输入到指标列",
+   "jso_0 接上用户分支取得地区和 VIP，随后过滤、选列。am_0 对每条明细的 1 求和。cm_7 从已聚合的 __order_lines 读数，输出指标 order_lines。",
+   "pfe_2 am_0 cm_7", "向调用者返回", "ss_173 = aggregate(ss_172)\n# __order_lines 变为 COMPLETE\nss_174 = project_metric(ss_173)",
+   "ss_174 有 4 列。三列分组，再加一个 MetricInstance。分母还没有开始转换。", "l"],
+  ["分母", "dataflow_to_cte.py · 165", "第二个输入第一次生成",
+   "cao_2 收到分子后，才向 cm_8 要注册数。用户模型的时间变换已被订单分支访问，复用它的读取查询，再按注册日期筛选和聚合。",
+   "am_1 cm_8 cm_8_cte ss_185", "生成分母并读取", "definition = compute_signups(ss_183)\nsave_cte('cm_8_cte', definition)\nreturn read_cte('cm_8_cte')",
+   "ss_184 保存分母的计算体，ss_185 读取它。cm_8 后面还会直接供报表使用。", "u"],
+  ["对齐", "dataflow_to_subquery.py · 1156", "五列来自两路四列",
+   "两个输入都按日期、地区和 VIP 分组。用 FULL OUTER JOIN 保留单边出现的键，再按合并键分组。重复的三列键只保留一份。",
+   "cm_7+cm_8 cao_2 ss_186", "对齐到同一粒度", "from_source = ss_174\njoin = full_outer_join(ss_185, keys)\ncolumns = keys + [order_lines, user_signups]",
+   "ss_186 有 1 个 JOIN、3 列分组、2 列指标。比率所需的两个输入已经能用同一个别名访问。", "pair"],
+  ["比率", "dataflow_to_subquery.py · 651", "定义比率，登记第四个 CTE",
+   "cm_9 用两个列引用建立比率表达式。计算体 ss_187 保存在 cm_9_cte 中。向指数返回 ss_188，它只负责读取这个 CTE。",
+   "ss_186 ss_187 cm_9_cte ss_188", "回传给指数", "expr = SqlRatioComputationExpression.create(\n    numerator=order_lines,\n    denominator=user_signups,\n)",
+   "分子、分母的表别名均为 subq_25。CAST 与 NULLIF 在表达式渲染时才出现。", "r"],
+  ["指数", "dataflow_to_subquery.py · 697", "第一路终于返回顶层",
+   "cm_10 读取 ss_188 的比率列，把 YAML 中的字符串表达式装入 SELECT。输出三列分组和指数。比率列到这里已被用过，无需跟着指数透传。",
+   "ss_188 cm_10 ss_189", "提交第一路", "expr = SqlStringExpression.create(\n    sql_expr='orders_per_signup * 100'\n)",
+   "ss_189 的 FROM 是 ss_188。把它交给 cao_3 后，第一路的局部别名是 subq_27。", "i"],
+  ["复用", "dataflow_to_subquery.py · 232", "顶层还要直接显示比率",
+   "cao_3 向 cm_9 请求第二路输入。复用发生在 get_output_data_set 中，直接复制缓存里的读取节点，跳过对分子和分母的递归。",
+   "cm_9 ss_188 ss_190", "从缓存复制读取节点", "cached = cache[cm_9]\nreturn cached.with_copied_sql_node()",
+   "两次读取的 instance_set 是同一个对象，sql_node 分别为 ss_188 与 ss_190。", "r r2"],
+  ["补齐", "dataflow_to_subquery.py · 1127", "五路支撑七项指标",
+   "第三路 cm_15 提供收入、销量和明细数。第四路 cm_8 再次命中缓存。第五路 cm_13 包含连接时间脊与补零的逻辑。五路现在全部到齐。",
+   "ss_189 ss_190 ss_203 ss_204 ss_228", "顶层收齐的顺序", "results = []\nfor parent in cao_3.parent_nodes:\n    results.append(get_output_data_set(parent))",
+   "每路指标数分别为 1、1、3、1、1。每路还带有相同的三项分组。", "g u2 c"],
+  ["顶层", "dataflow_to_subquery.py · 1200", "从五路中提取十列",
+   "cao_3 将第一路作为 FROM，其余四路各建一项 JOIN。后续 ON 条件需要同时照顾之前各个分支出现的键，输出分组列也要合并。",
+   "cao_3 ss_229", "返回顶层组合", "from_source = results[0]\njoins = align(results[1:])\ncolumns = group_keys + seven_metrics",
+   "ss_229 的 5 个父节点是 1 个 FROM 和 4 个 JOIN 来源。当前日期列还排在第一位。", "top"],
+  ["列序", "dataflow_to_subquery.py · 868", "先排序限行，再排列输出列",
+   "obl_1 对整个报表排序并限制 20 行。wrd_1 再用 INPUT_ORDER 调整投影，恢复用户要求的地区、日期、VIP 标记和七个指标。",
+   "ss_229 ss_230 ss_231", "递归完成", "ordered = order_and_limit(ss_229, limit=20)\nreturn project(ordered, input_order)",
+   "ss_230 的 limit 是 20，ss_231 的 limit 为空。ss_231 的 cte_sources 暂时也为空。", "obl wrd"],
+  ["挂载", "dataflow_to_sql.py · 234", "把已保存的定义接回根节点",
+   "转换器复用 ss_231 的投影与来源，创建带四个 CTE 定义的 ss_232。它仍从 ss_230 读取，不会多套一层 SELECT。",
+   "ss_231 ss_232", "替换根节点", "ss_232 = rebuild_select(\n    ss_231, cte_sources=generated_cte_nodes()\n)",
+   "ss_232 同样有 5 个父节点。这次是 1 个 FROM 和 4 个 CTE 定义。整张 SQL 图共 77 个节点。", "wrd"],
+  ["交接", "dataflow_to_sql.py · 277", "把优化后的根封装成 SqlPlan",
+   "依次裁剪列、合并子查询、简化别名。最后才将 ss_449 作为渲染入口保存到 sqp_0。SQL 文本会由 Renderer 在下一阶段生成。",
+   "ss_232 ss_291 ss_425 ss_449", "三次优化后的根", "for optimizer in optimizers:\n    root = optimizer.optimize(root)\nplan = SqlPlan(render_node=root)",
+   "最终有 24 个 SELECT、14 个表引用和 4 个 CTE。图中的旧节点是转换过程记录，优化后部分节点已合并。", "wrd"]
+];
+
+const nav = document.querySelector("nav");
+const last = frames.length - 1;
+nav.innerHTML = frames.map(([step, source, title], n) =>
+  `<a href="#${n}" title="${title}">${n === 0 || n === last ? step : n}</a>`
+).join("");
+let index;
+function showStep() {
+  const hash = location.hash.slice(1);
+  index = hash && Number.isInteger(+hash) && +hash >= 0 && +hash <= last ? +hash : 0;
+  const [step, source, title, detail, path, direction, snippet, answer, focus] = frames[index];
+  for (const link of nav.children) {
+    if (link.hash === "#" + index) link.setAttribute("aria-current", "step");
+    else link.removeAttribute("aria-current");
+  }
+  byId("prev").disabled = index === 0;
+  byId("next").disabled = index === last;
+  byId("step").textContent = `${index} / ${last} · ${step}`;
+  byId("source").textContent = source;
+  byId("headline").textContent = title;
+  byId("detail").textContent = detail;
+  byId("direction").textContent = direction;
+  byId("trace").innerHTML = path.split(" ").map(k => `<code>${k}</code>`).join(index === 9 ? " · " : " → ");
+  byId("snippet").textContent = snippet;
+  byId("answer").textContent = answer;
+
+  function node(id, readyAt, name, operation, result) {
+    const state = focus.split(" ").includes(id) ? "active" : index >= readyAt ? "ready" : "";
+    return `<div class="node ${state}"><b>${name}</b>${operation}<span>${index >= readyAt ? result : "待返回"}</span></div>`;
+  }
+  const layer = (...items) => `<div class="layer">${items.join("")}</div>`;
+  const down = label => `<div class="flowline"><b>↓</b>${label}</div>`;
+  const root = index === last ? "ss_449" : index === 12 ? "ss_232" : "ss_231";
+  byId("flow").innerHTML = [
+    layer(node("l",3,"cm_7","分子 · 明细数","ss_174"), node("u",4,"cm_8","分母 · 注册数","ss_185")),
+    down("按三项分组对齐"),
+    layer(node("pair",5,"cao_2","合并分子和分母","ss_186")),
+    down("两列相除"),
+    layer(node("r",6,"cm_9","比率定义 · cm_9_cte","ss_187")),
+    down("比率供前两路使用，后三路各取其他分支"),
+    layer(node("i",7,"cm_10","指数","ss_189"),node("r2",8,"cm_9","比率","ss_190"),
+          node("g",9,"cm_15","三指标","ss_203"),node("u2",9,"cm_8","注册数","ss_204"),
+          node("c",9,"cm_13","日历","ss_228")),
+    down("一个 FROM，四个 JOIN"),
+    layer(node("top",10,"cao_3","报表 · 三个分组与七项指标","ss_229")),
+    down("排序、限行、调整列序"),
+    `<div class="sequence">${node("obl",11,"obl_1","取前 20 行","ss_230")}<b>→</b>${
+          node("wrd",11,index === last ? "sqp_0" : "wrd_1",index === last ? "渲染入口" : index === 12 ? "挂上 CTE" : "输出列序",root)}</div>`
+  ].join("");
+  const ctes = ["sma_10001_cte", "sma_10002_cte", "cm_8_cte", "cm_9_cte"].filter((_, i) => index >= [2,3,4,6][i]);
+  byId("registryTitle").textContent = `CTE 定义 · 已生成 ${ctes.length} / 4`;
+  byId("register").innerHTML = ctes.map(name => `<code>${name}</code>`).join("") || "等待上游返回";
+  byId("progress").textContent = index === last ? "42 个节点" : index === 12 ? "77 个节点" : `顶层收到 ${index < 7 ? 0 : index === 7 ? 1 : index === 8 ? 2 : 5} / 5 路`;
+}
+byId("prev").onclick = () => location.hash = index - 1;
+byId("next").onclick = () => location.hash = index + 1;
+window.addEventListener("keydown", event => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === "ArrowLeft") byId("prev").click();
+  if (event.key === "ArrowRight") byId("next").click();
+});
+window.addEventListener("hashchange", showStep);
+showStep();
+</script>
+</html>

@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>4 个 CTE 从哪里来？ · MetricFlow Case 10</title>
+<style>
+:root {
+  --paper:#f5f6f3; --ink:#182c33; --muted:#53656b; --line:#d5dfdb; --sheet:#fff;
+  --teal:#06695d; --tint:#e8f5ef; --rust:#a5430d; --focus:#fff2e4; --code:#173737;
+  --mono:"Cascadia Mono",Consolas,monospace;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif }
+main { max-width:1160px; margin:auto; padding:clamp(14px,3.5vw,44px) 22px 22px }
+header,.row,.controls,footer { display:flex; align-items:center; justify-content:space-between; gap:10px }
+header,footer { flex-wrap:wrap }
+a { color:var(--teal); text-underline-offset:4px }
+h1,h2,h3,p,pre { margin:0 }
+h1 { font-size:clamp(23px,3vw,31px); letter-spacing:.02em }
+h2 { font-size:20px; line-height:1.5 }
+h3 { font-size:15px }
+small,footer { font-size:13px; color:var(--muted) }
+code,pre,.kicker,b { font-family:var(--mono) }
+.kicker { font-size:13px; letter-spacing:.09em; font-weight:600; color:var(--teal) }
+nav { display:grid; grid-template-columns:repeat(12,1fr); gap:5px; flex:1 }
+.controls { margin:18px 0 }
+button,nav a {
+  font-family:inherit; font-weight:600; font-size:14px; color:var(--ink);
+  background:var(--sheet); border:1px solid var(--line); border-radius:6px; height:40px;
+  display:grid; place-items:center; cursor:pointer; text-decoration:none;
+}
+button { padding:0 15px }
+button:disabled { opacity:.48; cursor:default }
+button:enabled:hover,nav a:hover { border-color:var(--teal); background:var(--tint) }
+nav a[aria-current],#next:enabled { background:var(--teal); color:white; border-color:var(--teal) }
+.workspace { display:grid; grid-template-columns: minmax(0, .91fr) minmax(0, 1.09fr); gap:16px }
+article,figure { margin:0; background:var(--sheet); border:1px solid var(--line); border-radius:12px; padding:24px; min-width:0 }
+article { display:flex; flex-direction:column; justify-content:space-between; gap:18px }
+#step { color:var(--rust); font-weight:600 }
+#headline { margin:10px 0 6px; font-size:22px }
+#detail { min-height:5em; overflow-wrap:anywhere }
+pre { overflow-wrap:anywhere; white-space:pre-wrap; color:#ecfcf5; background:var(--code); padding:12px 15px; border-radius:7px; font-size:14px; line-height:1.55; min-height:90px }
+.group { border-top:1px solid var(--line); padding-top:14px }
+
+figure { display:flex; flex-direction:column; gap:18px }
+.row { flex-wrap:wrap }
+#panel { display:grid; gap:10px; align-content:center; flex:1 }
+#badge { color:var(--teal); font-weight:600 }
+#metric { background:var(--tint); color:var(--teal); padding:10px 12px; border-radius:6px; font-weight:600 }
+#hint,figcaption { font-size:14px; color:var(--muted) }
+#hint { margin-top:6px }
+footer { margin-top:12px }
+table { width:100%; border-collapse:collapse; text-align:center; font-size:14px }
+th,td { padding:10px 4px; border-bottom:1px solid var(--line) }
+th { color:var(--muted); font-weight:500 }
+tr > :first-child { text-align:left }
+tfoot td { border-bottom:none; font-weight:600; background:var(--tint); color:var(--teal) }
+tfoot td:first-child { padding-left:8px }
+th small { display:block; font-size:12px }
+.mark { color:var(--rust); background:var(--focus); font-weight:600 }
+.route,.label { display:flex; gap:7px; align-items:center; flex-wrap:wrap; justify-content:space-between }
+.route { border:1px solid var(--line); border-radius:7px; padding:8px 12px; min-height:56px }
+.label { justify-content:flex-start }
+.route span { font-size:13px; color:var(--muted) }
+.tag { background:var(--tint); color:var(--teal); border-radius:4px; padding:3px 6px; font-size:14px }
+.route.emphasis { border-color:var(--rust); background:var(--focus); color:var(--rust) }
+#panel .strip { padding:8px; background:var(--paper); border-radius:6px; text-align:center; font-size:14px }
+.bar { height:10px; margin:4px 0; background:var(--paper); border-radius:3px }
+.bar i { display:block; height:100%; border-radius:3px; background:#a1b4b6 }
+.bar i.reduced { background:var(--teal) }
+.hist { padding-bottom:6px }
+.order { display:grid; grid-template-columns:auto minmax(0,1fr) auto; text-align:center; gap:5px }
+.order small { display:block; height:30px }
+.order code { display:block; line-height:40px; margin:9px 0; padding:0 6px; border-radius:5px; font-size:14px }
+.order code:not(.mark) { color:var(--teal); background:var(--tint) }
+.order div { display:grid; grid-template-rows:30px repeat(4,58px) }
+.order svg { margin-top:30px; width:100%; height:232px }
+@media (max-width:1000px) {
+  main { padding:18px 14px }
+  article,figure { padding:17px }
+  #headline { font-size:20px }
+}
+@media (max-width:860px) {
+  main { max-width:660px }
+  .workspace { grid-template-columns:100% }
+  .controls { display:grid; grid-template-columns:1fr 1fr; margin:12px 0 }
+  nav { grid-column:1/3; grid-row:1; grid-template-columns:repeat(6,1fr) }
+  button,nav a { height:44px }
+  article,figure { gap:12px }
+  #detail,pre { min-height:0 }
+}
+@media (max-width:500px) {
+  main { padding:12px 8px }
+  article,figure { padding:13px 11px }
+  th,td { padding:8px 2px }
+  table,.tag { font-size:13px }
+  .route { padding:8px }
+  pre { font-size:12px }
+}
+</style>
+<main>
+  <header>
+    <div><div class="kicker">METRICFLOW  /  CASE 10  ·  04</div><h1>20 个重复节点，为什么只写 4 个 CTE？</h1></div>
+    <small><a href="../index.html">系列总览</a>　<a href="README.md">源码讲解</a>　<a href="references.md">定义与引用</a></small>
+  </header>
+  <div class="controls">
+    <button id="prev">← 上一步</button>
+    <nav aria-label="选择回放步骤"></nav>
+    <button id="next">下一步 →</button>
+  </div>
+  <div class="workspace">
+    <article aria-live="polite">
+      <div>
+        <div class="row"><span id="step"></span><small id="line"></small></div>
+        <h2 id="headline"></h2>
+        <p id="detail"></p>
+      </div>
+      <div><small>本步代码示意</small><pre id="snippet"></pre></div>
+      <section class="group"><h3>对照调试器</h3><p id="hint"></p></section>
+    </article>
+    <figure>
+      <div class="row"><h2 id="view"></h2><span id="badge"></span></div>
+      <div id="panel"></div>
+      <div id="metric"></div>
+      <figcaption id="note"></figcaption>
+    </figure>
+  </div>
+  <footer>
+    <a href="../dataflow-to-sql/index.html">← 第 3 篇 · 数据流转 SQL</a>
+    <span>按左右方向键切换，箭头含义见各步图注。</span>
+    <a href="../sql-optimization/index.html">第 5 篇 · SQL 优化 →</a>
+  </footer>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const nav = document.querySelector("nav");
+const frames = [
+  ["准备", "dataflow_to_sql.py · 129–139", "从哪一张图开始找？",
+   "O5 允许提取公共表表达式。第 2 篇已经把顶层七路合成五路，从优化后的 wrd_1 出发，沿 parent_nodes 找输入。",
+   "plan = wrd_1.as_plan()\nselected = find_common_branches(plan)",
+   "cm_7 供比率使用，报表直接展示的明细数在 cm_15。两处都有明细数，节点却不同。",
+   "从报表回看输入", "5 路 · 7 项指标", "wrd_1 → obl_1 → cao_3 → 五路输入", "箭头指向依赖。这里只列五路的计算来源，省略选列和过滤等节点。"],
+  ["计数", "dataflow_plan_analyzer.py · 106–108", "用户数据为什么被访问 7 次？",
+   "第一遍沿每条路径走到源头。比率的分子要从用户那里取地区和 VIP，分母要统计注册数。指数和比率各贡献两次用户访问，其余三路各一次。",
+   "for parent in node.parent_nodes:\n    parent.accept(self)\ncounts[node] += 1",
+   "在第 108 行只看 sma_10002。先限定第 1 轮，观察它从不同路径返回时如何累加。",
+   "每一路的路径贡献", "第 1 轮", "用户数据到达次数为 2 + 2 + 1 + 1 + 1 = 7", "每列统计相应节点的到达次数。订单、用户指时间转换后的两个节点，分子指 cm_7。"],
+  ["候选", "dataflow_plan_analyzer.py · 70–79", "为什么不能把 20 个节点都提出来？",
+   "同一比率走两次，它的整条上游也会重复。以分子 cm_7 为例，两次到达都经过 cm_9。只要先提取完整比率，里面的分子就只需要写一遍。",
+   "common = {node for node, n in counts.items()\n          if n > 1}",
+   "在第 79 行查看 common_nodes。有 20 项。橙色显示被同一个更大分支覆盖的例子。",
+   "计数大于 1 的节点节选", "48 个节点", "88 次到达 → 48 个节点 → 20 个重复节点", "计数来自完整图。同一条链上的节点可能有相同的次数，下一遍要找到最早能停的位置。"],
+  ["筛选", "dataflow_plan_analyzer.py · 129–137", "第二遍，碰到第一个重复节点就停",
+   "从每条路径取最靠近当前起点的重复节点。指数和比率两路都停在 cm_9，分子被覆盖。注册数还有独立输出路径，可以直接选中 cm_8。",
+   "if node in common:\n    return {node}\n# 其余节点继续追溯输入",
+   "第 130 行在这一轮停 7 次。有序集合去重后得到四项，第一项是比率。",
+   "各路最先遇到的重复节点", "第 1 轮", "7 次停止 → 4 个不同的分支根", "左边是进入的分支，右边是停止点。D 代表 sma_10001 订单，P 代表 sma_10002 用户，R 是 cm_9，U 是 cm_8。"],
+  ["重算", "dataflow_plan_analyzer.py · 41–49", "只从上一轮的四个结果出发",
+   "四个起点各走一次，共用新的计数器。R 的分子和分母都需要 P，P 自己和 U 又各贡献一次，所以 P 本轮出现 4 次。分子 cm_7 只剩一次。",
+   "roots = [R, D, P, U]\n# 重算后得到 D、P、U\nall_common.update(selected)",
+   "第 44 行的 largest_common_branches 还有三项。虽然累计集合没变，仍然要继续。",
+   "重算后各起点的停止点", "第 2 轮", "34 次到达 · 10 个重复节点 · 选中 3 项", "箭头指向本轮停止点。D 为订单，P 为用户，U 为注册数。起点本身也参与判断。"],
+  ["重算", "dataflow_plan_analyzer.py · 41–49", "第 3 轮只剩用户支路共享",
+   "订单 D 只出现一次。用户 P 从自己的起点出发一次，从注册数 U 回溯又到达一次。读取用户表的 rss_10004 也重复，两条路径都先碰到 P。",
+   "roots = [D, P, U]\n# 只有 P 和它的上游重复\nselected = [P]",
+   "第 79 行只有 sma_10002 和 rss_10004 计数为 2。第 130 行两次都停在 sma_10002。",
+   "最后一个公共分支根", "第 3 轮", "12 次到达 · 2 个重复节点 · 选中 1 项", "D 为订单，P 为用户，U 为注册数。用户的读表节点位于 P 的上游。"],
+  ["结束", "dataflow_plan_analyzer.py · 44–45", "本轮为空，返回的是累计结果",
+   "P 上游只剩一条通向用户表的路径。两个节点各出现一次，当前结果为空。累计集合保存了前几轮所有入选节点。",
+   "if not largest_common_branches:\n    return all_common_branches",
+   "第 44 行最后一次停下，largest_common_branches 为空，all_common_branches 仍有四项。",
+   "四轮放在一起看", "第 4 轮", "4 → 3 → 1 → 0，累计保留 4 项", "到达次数包含重复路径。重复节点一列只数本轮计数大于 1 的不同节点。"],
+  ["回溯", "dataflow_to_sql.py · 214–234", "先找到比率，为什么最后才写它？",
+   "选择结果只说明谁可提取。递归转换时，指数需要比率，比率又需要分子和注册数。Visitor 先完成输入，回溯时按生成顺序登记 CTE。",
+   "data_set = wrd_1.accept(visitor)\nctes = visitor.generated_cte_nodes()",
+   "第 221 行观察 to_sql_cte_visitor.generated_cte_nodes()。比率在分析时第一个入选，此时却排在最后。",
+   "从首次选中到定义完成", "4 个 CTE", "最先需要的比率，要等输入全部就绪", "左列按首次选中顺序排列，右列按定义生成顺序排列。转换器不依赖 frozenset 的显示顺序。"],
+  ["定义", "dataflow_to_cte.py · 146–187", "保留计算，向上层返回读取",
+   "第一次完成 cm_9 时，完整比率 SQL 存在 SqlCteNode 中。传给指数的是一个读取 cm_9_cte 的 SELECT，附带三项分组和比率的语义信息。",
+   "generated[node] = result\nreturn result.get_sql_data_set()",
+   "第 187 行查看 cte_generation_result.select_columns。末次有 metric_time__day、user__region、user__vip_flag 和 orders_per_signup。",
+   "四个定义各自读取谁", "按生成顺序", "cm_9_cte 的定义读取三个上游 CTE", "箭头从定义指向它读取的来源。D、P、U 分别代表订单、用户和注册数的 CTE。"],
+  ["复用", "dataflow_to_subquery.py · 227–232", "第二次进比率，在哪里返回？",
+   "指数已生成读取 cm_9_cte 的结果包。报表直接请求比率时，get_output_data_set 复制缓存里的读取节点，跳过 accept。已有定义分支没有机会执行。",
+   "if node in cache:\n    return cache[node].with_copied_sql_node()",
+   "第 232 行停 7 次，条件 node.node_id.id_str == 'cm_9' 只停一次。dataflow_to_cte.py 的第 142 行一次都不停。",
+   "7 次缓存命中", "54 次查询", "47 次首次转换 + 7 次缓存命中", "箭头从请求者指向已有结果。sink 直接调用 accept，没有计入这 54 次查询。"],
+  ["引用", "sql_select_node.py · 109–116", "4 个定义，为什么能数出 11 个读取？",
+   "首次创建的 4 份读取加 7 次复制，共有 11 个按名字读取 CTE 的 SqlTableNode。它们的 parent_nodes 为空，定义挂在顶层 SELECT 的 cte_sources 上。",
+   "parents = (from_source,) + joins + ctes\n# 读取节点只保存表名",
+   "在单测第 291 行按表名统计读取。别把 ON 或 SELECT 里的列限定名也算成读取。",
+   "按表来源统计读取次数", "11 处", "11 个 CTE 引用 + 3 个物理表来源 = 14", "内层统计其他 CTE 定义中出现的读取，主查询包含其所有嵌套子查询。"],
+  ["交接", "dataflow_to_sql.py · 258–260", "交给下一篇的 SQL 列裁剪",
+   "四个定义已接入顶层，后续优化负责缩减投影。订单 CTE 同时服务比率、三指标和日历分支，保留的列要满足三个位置的需要。",
+   "for optimizer in optimizers:\n    sql_node = optimizer.optimize(sql_node)",
+   "在第 258 行对比第一、第二次进入时各定义的 select_statement.select_columns 长度。",
+   "四个定义的列数", "第一项优化前后", "订单保留 6 列，用户保留 7 列", "灰条表示裁剪前，绿条表示裁剪后。此步只统计 CTE 定义的列数，整张 SQL 图仍有 77 个节点。"]
+];
+
+// 记录来自 case 10 的四轮扫描、缓存命中及列裁剪。每轮都以新的计数器重新开始。
+const rounds = [[1,88,20,4],[2,34,10,3],[3,12,2,1],[4,2,0,0]];
+const hits = [["ctr_1","sma_10002"],["cao_3","cm_9"],["ctr_8","sma_10001"],["pfe_19","sma_10002"],["cao_3","cm_8"],["ctr_4","sma_10001"],["pfe_11","sma_10002"]];
+const columns = [["sma_10001_cte",48,6],["sma_10002_cte",39,7],["cm_8_cte",4,4],["cm_9_cte",4,4]];
+
+function route(left, right, active = false) {
+  const items = right.split(" ").map(item => `<code class="tag">${item}</code>`).join("");
+  return `<div class="route ${active ? "emphasis" : ""}">
+    <div class="label">${left} <span>→</span></div><div class="label">${items}</div></div>`;
+}
+function grid(headers, rows, totals, highlight) {
+  const line = row => `<tr>${row.map((v, i) =>
+    `<td class="${highlight === i ? "mark" : ""}">${v}</td>`).join("")}</tr>`;
+  return `<table><thead><tr>${headers.map(x => `<th scope="col">${x}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(line).join("")}</tbody>${totals ? `<tfoot>${line(totals)}</tfoot>` : ""}</table>`;
+}
+function panel(i) {
+  switch (i) {
+    case 0:
+      return route("指数 cm_10","比率") + route("比率 cm_9","分子 注册数",true) +
+        route("收入、销量、明细 cm_15","订单 用户") + route("注册数 cm_8","用户") +
+        route("日历明细 cm_13","订单 用户 时间脊");
+    case 1:
+      return grid(["顶层输入","比率","分子","注册","订单","用户"],
+        [["指数",1,1,1,1,2],["比率",1,1,1,1,2],["三指标",0,0,0,1,1],
+         ["注册数",0,0,1,0,1],["日历明细",0,0,0,1,1]], ["合计",2,2,3,4,7], 5);
+    case 2:
+      return grid(["节点","含义","到达次数"],
+        [["cm_9","比率",2],["cao_2","对齐分子分母",2],["cm_7","分子",2],
+         ["cm_8","注册数",3],["sma_10001","订单",4],["rss_10001","读订单",4],
+         ["sma_10002","用户",7],["rss_10004","读用户",7]].map(([n,label,v]) =>
+           [`<code class="${["cm_7","cao_2"].includes(n) ? "mark" : ""}">${n}</code>`,label,v]));
+    case 3:
+      return route("指数 cm_10","R",true) + route("比率 cm_9","R",true) +
+        route("三指标 cm_15","D P") + route("注册数 cm_8","U") + route("日历明细 cm_13","D P");
+    case 4:
+      return route("比率 R","D P U",true) + route("订单 D","D") + route("用户 P","P") +
+        route("注册数 U","U") + '<div class="strip">本轮入选顺序　D → P → U</div>';
+    case 5:
+      return route("订单 D","无停止点") + route("用户 P","P",true) + route("注册数 U","P",true) +
+        '<div class="strip">两次都停在 P，去重后只剩 P</div>';
+    case 6:
+      return route("用户 P","rss_10004") + grid(["轮次","到达次数","重复节点","选中"],rounds, null,3);
+    case 7: {
+      const sequence = values => values.map(name =>
+        `<code class="${name === "cm_9" ? "mark" : ""}">${name}</code>`).join("");
+      return `<div class="order">
+        <div><small>首次选中</small>${sequence(["cm_9","sma_10001","sma_10002","cm_8"])}</div>
+        <svg viewBox="0 0 120 232" preserveAspectRatio="none" aria-label="比率从第一位移到最后一位，其他定义依次提前一位" role="img">
+          <path d="M0 87 C60 87 60 29 119 29 M0 145 C60 145 60 87 119 87 M0 203 C60 203 60 145 119 145"
+                fill="none" stroke="var(--teal)" stroke-width="2"/>
+          <path d="M0 29 C66 29 54 203 119 203" fill="none" stroke="white" stroke-width="8"/>
+          <path d="M0 29 C66 29 54 203 119 203" fill="none" stroke="var(--rust)" stroke-width="3"/>
+          <path d="M111 24 l9 5 -9 5 Z M111 82 l9 5 -9 5 Z M111 140 l9 5 -9 5 Z" fill="var(--teal)"/>
+          <path d="M111 198 l9 5 -9 5 Z" fill="var(--rust)"/>
+        </svg>
+        <div><small>定义完成</small>${sequence(["sma_10001","sma_10002","cm_8","cm_9"])}</div>
+      </div>`;
+    }
+    case 8:
+      return route("D · sma_10001_cte","order_detail") + route("P · sma_10002_cte","user") +
+        route("U · cm_8_cte","P") + route("R · cm_9_cte","D P U",true) +
+        '<div class="strip">指数的读取语句　<code>FROM cm_9_cte</code></div>';
+    case 9:
+      return hits.map(([request, source], j) => route(`${j+1}　${request}`,source,source === "cm_9")).join("");
+    case 10:
+      return grid(["CTE","内层","主查询","合计"],
+        [["sma_10001_cte",1,2,3],["sma_10002_cte",2,2,4],["cm_8_cte",1,1,2],["cm_9_cte",0,2,2]],
+        ["总计",4,7,11],3);
+    case 11:
+      return columns.map(([name, before, after]) => `<div class="hist">
+        <div class="row"><code>${name}</code><b>${before} → ${after}</b></div>
+        <div class="bar"><i style="width:${100 * before / 48}%"></i></div>
+        <div class="bar"><i class="reduced" style="width:${100 * after / 48}%"></i></div></div>`).join("");
+  }
+}
+
+const last = frames.length - 1;
+nav.innerHTML = frames.map((frame, i) => `<a href="#${i}" title="${frame[2]}">${i}</a>`).join("");
+function showStep() {
+  const requested = Number(location.hash.slice(1));
+  const index = Number.isInteger(requested) && requested >= 0 && requested <= last ? requested : 0;
+  const [phase, ...fields] = frames[index];
+  for (const link of nav.children) {
+    if (link.hash === "#" + index) link.setAttribute("aria-current", "step");
+    else link.removeAttribute("aria-current");
+  }
+  byId("prev").disabled = index === 0;
+  byId("next").disabled = index === last;
+  byId("prev").onclick = () => location.hash = index - 1;
+  byId("next").onclick = () => location.hash = index + 1;
+  byId("step").textContent = `第 ${index} 步 · ${phase}`;
+  ["line","headline","detail","snippet","hint","view","badge","metric","note"].forEach((id, j) => {
+    byId(id).textContent = fields[j];
+  });
+  byId("panel").innerHTML = panel(index);
+}
+window.addEventListener("keydown", event => {
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.key === "ArrowLeft") byId("prev").click();
+  if (event.key === "ArrowRight") byId("next").click();
+});
+window.addEventListener("hashchange",showStep);
+showStep();
+</script>
+</html>

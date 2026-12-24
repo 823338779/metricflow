@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>执行计划与任务 · MetricFlow 07</title>
+<style>
+:root {
+  --paper:#f5f6f3; --ink:#182c33; --muted:#53656b; --line:#d5dfdb; --sheet:#fff;
+  --teal:#06695d; --tint:#e8f5ef; --rust:#a5430d; --focus:#fff2e4; --code:#173737;
+  --mono:"Cascadia Mono",Consolas,monospace;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif }
+main { max-width:1160px; margin:auto; padding:clamp(14px,3.5vw,44px) 22px 22px }
+header,.row,.controls,footer { display:flex; align-items:center; justify-content:space-between; gap:10px }
+header,footer { flex-wrap:wrap }
+a { color:var(--teal); text-underline-offset:4px }
+h1,h2,h3,p,pre { margin:0 }
+h1 { font-size:clamp(23px,3vw,31px); letter-spacing:.02em }
+h2 { font-size:20px; line-height:1.5 }
+h3 { font-size:15px }
+small,footer { font-size:13px; color:var(--muted) }
+code,pre,.kicker,b { font-family:var(--mono) }
+.kicker { font-size:13px; letter-spacing:.09em; font-weight:600; color:var(--teal) }
+nav { display:grid; grid-template-columns:repeat(12,1fr); gap:5px; flex:1 }
+.controls { margin:18px 0 }
+button,nav a {
+  font-family:inherit; font-weight:600; font-size:14px; color:var(--ink);
+  background:var(--sheet); border:1px solid var(--line); border-radius:6px; height:40px;
+  display:grid; place-items:center; cursor:pointer; text-decoration:none;
+}
+button { padding:0 15px }
+button:disabled { opacity:.48; cursor:default }
+button:enabled:hover,nav a:hover { border-color:var(--teal); background:var(--tint) }
+nav a[aria-current],#next:enabled { background:var(--teal); color:white; border-color:var(--teal) }
+.workspace { display:grid; grid-template-columns: minmax(0, .91fr) minmax(0, 1.09fr); gap:16px }
+article,figure { margin:0; background:var(--sheet); border:1px solid var(--line); border-radius:12px; padding:24px; min-width:0 }
+article { display:flex; flex-direction:column; justify-content:space-between; gap:18px }
+#step { color:var(--rust); font-weight:600 }
+#headline { margin:10px 0 6px; font-size:22px }
+#detail { min-height:6.6em; overflow-wrap:anywhere }
+pre { overflow-wrap:anywhere; white-space:pre-wrap; color:#ecfcf5; background:var(--code); padding:12px 15px; border-radius:7px; font-size:14px; line-height:1.55; min-height:90px }
+.group { border-top:1px solid var(--line); padding-top:14px }
+
+#source {overflow-wrap:anywhere}
+#observed {display:block; color:var(--teal); margin:7px 0 4px; overflow-wrap:anywhere; font-size:14px}
+#answer {overflow-wrap:anywhere}
+#badge {font-size:13px; font-weight:600; color:var(--teal)}
+#flow {margin:13px 0}
+.node {border:1px solid var(--line); color:var(--muted); border-radius:7px; padding:7px; text-align:center; overflow-wrap:anywhere; font-size:14px; line-height:1.45}
+.node b {display:block; font-size:14px; font-weight:600}
+.node.ready {border-color:#95bfb3; background:var(--tint); color:var(--teal)}
+.node.active {border-color:var(--rust); color:var(--rust); background:var(--focus); box-shadow:inset 0 0 0 1px var(--rust)}
+.arrow {text-align:center; line-height:21px; color:var(--teal); font-weight:600}
+.paths {display:grid; grid-template-columns:1fr 1fr; gap:10px; position:relative; padding-top:10px; margin-top:10px}
+.paths::before {content:""; width:50%; left:25%; position:absolute; border:1px solid #91b2ad; height:9px; border-bottom:0; top:0; border-radius:6px 6px 0 0}
+.paths::after {content:""; position:absolute; top:-10px; left:50%; border-left:1px solid #91b2ad; height:10px}
+.paths section {min-width:0}
+.route {display:block; font-weight:600; padding:3px 0 8px; text-align:center; font-size:14px; color:var(--muted)}
+.route.chosen {color:var(--teal)}
+.route.chosen::before {content:"● "; font-size:12px}
+figcaption {color:var(--muted); font-size:13px; line-height:1.6}
+table {border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; font-size:13px; margin-top:10px}
+th,td {text-align:right; padding:4px; border-bottom:1px solid var(--line)}
+th:first-child,td:first-child {text-align:left}
+td {color:var(--teal)}
+footer {margin-top:12px}
+@media (max-width:1050px) {
+  main {padding:18px 14px}
+  article,figure {padding:17px}
+  .row {flex-wrap:wrap; gap:2px 5px}
+  .node,.node b {font-size:13px}
+}
+@media (max-width:860px) {
+  main {max-width:670px}
+  .workspace {grid-template-columns:100%}
+  .controls {display:grid; grid-template-columns:1fr 1fr; margin:12px 0}
+  nav {grid-column:1/3; grid-row:1; grid-template-columns:repeat(6,1fr)}
+  button,nav a {height:44px}
+  article {gap:12px}
+  #detail,pre {min-height:0}
+}
+@media (max-width:500px) {
+  main {padding:12px 8px}
+  article,figure {padding:13px 10px}
+  .paths {gap:6px}
+  #headline {font-size:20px}
+  pre,nav a,.node b,.node,.route,table {font-size:12px}
+  .node {padding:6px 2px}
+  nav {gap:3px}
+}
+</style>
+<main>
+  <header>
+    <div><div class="kicker">METRICFLOW　/　CASE 10　·　07</div><h1>一个任务，何时真正执行？</h1></div>
+    <small><a href="../index.html">总览</a>　<a href="README.md">源码讲解</a>　<a href="execution.md">内存实验</a></small>
+  </header>
+  <div class="controls">
+    <button id="prev">← 上一步</button>
+    <nav aria-label="选择回放步骤"></nav>
+    <button id="next">下一步 →</button>
+  </div>
+  <div class="workspace">
+    <article aria-live="polite">
+      <div>
+        <div class="row"><span id="step"></span><small id="source"></small></div>
+        <h2 id="headline"></h2>
+        <p id="detail"></p>
+      </div>
+      <div><small>关键代码 · 展示当前动作，部分调用已简写</small><pre id="snippet"></pre></div>
+      <section class="group">
+        <h3>观察值</h3>
+        <code id="observed"></code>
+        <p id="answer"></p>
+        <div id="sample"></div>
+      </section>
+    </article>
+    <figure>
+      <div class="row"><h2>两次调用，各自规划</h2><span id="badge"></span></div>
+      <div id="flow"></div>
+      <figcaption>橙色标出当前动作，绿色表示本次调用已完成的步骤。点选两条路径的标题可切换。页面只回放记录，不连接数据库。</figcaption>
+    </figure>
+  </div>
+  <footer>
+    <span><a href="../sql-renderer/index.html#0">← 第 6 篇 · SQL 渲染</a>　<a href="../metric-evaluation-dfs/index.html#0">回看第 1 篇</a></span>
+    <span>使用左右方向键切换。第 7 步开始独立实验。</span>
+  </footer>
+</main>
+<script>
+const frames = [
+  ["入口", "引擎 718–721", "原测试只请求解释", "case 10 提交七个指标和三项分组。先从 explain() 进规划入口，观察到任务的创建位置，再看它何时才会被调用。", "result = it_helpers.mf_engine.explain(request)\n# 内部委托给 _create_execution_plan", "7 个指标 · 3 个分组 · LIMIT 20", "测试夹具选择 PostgreSQL 方言，后端为空的 SQLite 内存引擎，没有准备报表数据。"],
+  ["终点", "转换器 154–155", "由数据流终点决定任务类型", "第 1、2 篇交出优化后的数据流计划。sink 是写出内存结果表的 wrd_1，它将控制权交给执行计划转换器。", "self._output_column_orderer = output_column_orderer\nreturn dataflow_plan.sink_node.accept(self)", "dfpo_0 → wrd_1", "wrd_1 声明输出目标。它还没有接触客户端的 query()，也没有返回任何行。"],
+  ["渲染", "转换器 106–107", "两行调用覆盖前面四篇", "第一行递归构建 SQL 节点，处理 CTE 和 SQL 优化。第二行从根 ss_449 渲染 PostgreSQL 文本。同时返回的还有绑定参数。", "plan = self._convert_to_sql_plan(node)\nrendered = self._render_sql(plan)", "sqp_0 · 42 个 SQL 节点 · 337 行", "四个 CTE 和外层 SELECT 在一份 SQL 内。日期和地区条件已写入文本，本例没有待绑定的参数。"],
+  ["任务", "转换器 108–116", "语句和客户端会合", "SqlStatement 收到上一步的文本和参数。SelectSqlQueryToDataTableTask 保存语句和客户端，将来调用 execute() 时才会用到它们。", "statement = SqlStatement(rendered.sql,\n                         rendered.bind_parameter_set)\ntask = SelectSqlQueryToDataTableTask.create(\n    sql_client=self._sql_client, sql_statement=statement,\n    display_columns=plan.display_columns,\n)", "rsq_0 · parent_nodes = ()", "没有前置任务。display_columns 也为空，它控制显示值相关的列类型调整，外层 SELECT 仍然输出十列。"],
+  ["计划", "执行计划 232–260", "任务图只剩一个节点", "把任务放入 leaf_tasks，构造器将其保存在 sink_nodes。tasks 属性先收集前置任务，再追加自己。读这个属性不会执行任务。", "execution_plan = ExecutionPlan(leaf_tasks=(task,))\ntask, = execution_plan.tasks", "ep_0 · 1 个任务 · 0 条依赖边", "SQL 节点描述查询内部结构，任务节点描述客户端需要运行的工作。四个 CTE 都在同一条语句内。"],
+  ["返回", "引擎 293–321、711–715", "解释结果里为什么还有 SQL 计划？", "转换器把 SQL 计划、渲染结果和执行计划一起交还。Engine 再加上查询规格和数据流计划，构造 MetricFlowExplainResult。", "task, = result.execution_plan.tasks\nassert result.sql_statement is task.sql_statement", "sql_statement → rsq_0.sql_statement", "读取属性时检查任务数量和语句是否存在。这里得到的是已有的语句对象，没有第二次渲染。"],
+  ["断言", "原测试 291–333", "打印完 SQL，原测试就到这里", "_show_sql 打印带说明的原文，再去掉整行注释。SQLGlot 在 Python 中解析文本，单测检查来源表、列序、公式、过滤和最外层的排序限行。", "sql = _show_sql(result, capsys)\nquery = parse_one(sql, read=\"postgres\")\nassert tuple(query.named_selects) == group_by_names + metric_names", "337 行 → 285 行 · 0 次报表查询", "query 是语法树。原测试到此结束，下一步重新发起独立的 DuckDB 查询。"],
+  ["实验", "引擎 548–557", "换一份数据，独立调用 query()", "在 DuckDB 内存库建立用户、订单和时间脊三个视图。使用相同的报表请求参数，query() 先重新规划，使用 DuckDB 方言渲染。", "explain_result = self._create_execution_plan(mf_request)\nexecution_plan = explain_result.execution_plan\ntask, = execution_plan.tasks", "4 个用户 · 5 条明细 · 7 个日期", "没有复用左路的任务。两次渲染的比率计算分别使用 DOUBLE PRECISION 和 DOUBLE。"],
+  ["递归", "执行器 57–65、83–89", "这一次 DFS 要调度的是任务", "从计划的 sink_nodes 开始，先递归运行每个前置任务，再调用当前任务。这里只有 rsq_0，父任务循环一次也不会进入。", "for leaf_node in plan.sink_nodes:\n    self._execute_dfs(leaf_node, results)\n# 进入 _execute_dfs 后\nresult = current_task.execute()", "1 个终点 · 0 个前置任务", "程序已经进入执行器，正要运行唯一任务。它不需要逐个执行 SQL 里的 SELECT 节点。"],
+  ["查询", "读取任务 140–144", "第一次向客户端提交报表 SQL", "把语句文本与参数一起交给 SQL 客户端。SQLAlchemy 运行 SELECT，取回列名与数据行，形成 MetricFlowDataTable。", "df = self.sql_client.query(\n    sql_statement.sql,\n    sql_bind_parameter_set=sql_statement.bind_parameter_set,\n)", "1 次报表查询 · 3 行 · 10 列", "统计的是报表 SELECT。准备内存视图的语句不计入。LIMIT 20 只是上限，实际返回三行。"],
+  ["登记", "执行器 66、89", "用任务编号登记结果", "读取任务把表、SQL、参数和起止时间装进 TaskExecutionResult。执行器把结果登记在内存字典里，按 task_id 查找。", "results.add_result(current_task.task_id, result)\n# 回到 Engine\ntask_execution_result = execution_results.get_result(task.task_id)", "rsq_0 → TaskExecutionResult", "查找结果不会再访问数据库。若客户端直接抛异常，执行器不会登记这项结果，异常会向外传播。"],
+  ["核对", "引擎 563–574", "用手算验证七篇的起点", "东区 2 日排除非 VIP 的订单后，三条明细除以两名注册用户，比率为 1.5。指数再乘以 100，得到 150。次日没有注册，两个值都为空。", "table = answer.result_df\nassert table.row_count == 3\nassert table.column_count == 10", "MetricFlowQueryResult.result_df", "下表摘出 DuckDB 实验的四列。西区 2 日有注册、无订单，日历明细数补为 0。"],
+];
+const byId = id => document.getElementById(id);
+const nav = document.querySelector("nav");
+nav.innerHTML = frames.map(([name,,title], i) => `<a href="#${i}" title="${title}">${name}</a>`).join("");
+let index;
+
+function draw() {
+  const id = Number(location.hash.slice(1));
+  index = Number.isInteger(id) && frames[id] ? id : 0;
+  const lab = index >= 7;
+  const [name, source, title, detail, snippet, observed, answer] = frames[index];
+  for (const link of nav.children) {
+    if (link.hash === "#" + index) link.setAttribute("aria-current", "step");
+    else link.removeAttribute("aria-current");
+  }
+  byId("prev").disabled = index === 0;
+  byId("next").disabled = index === frames.length - 1;
+  byId("step").textContent = `第 ${index} 步 · ${lab ? "独立实验" : "原单测"} · ${name}`;
+  byId("source").textContent = source + " 行";
+  byId("headline").textContent = title;
+  byId("detail").textContent = detail;
+  byId("snippet").textContent = snippet;
+  byId("observed").textContent = observed;
+  byId("answer").textContent = answer;
+  byId("badge").textContent = `本次已发出 ${index < 9 ? 0 : 1} 条报表 SQL`;
+  byId("sample").innerHTML = index === 11 ? `<table>
+    <thead><tr><th>地区 · 1 月</th><th>指数</th><th>比率</th><th>日历明细数</th></tr></thead>
+    <tbody><tr><td>east · 2 日</td><td>150</td><td>1.5</td><td>3</td></tr>
+      <tr><td>west · 2 日</td><td>NULL</td><td>NULL</td><td>0</td></tr>
+      <tr><td>east · 3 日</td><td>NULL</td><td>NULL</td><td>1</td></tr>
+    </tbody></table>` : "";
+
+  // 两次请求各自走过公共的构建流程，分开标记其返回与执行路径。
+  const box = (n, key, label, enabled = true) => {
+    const state = !enabled ? "" : n === index ? "active" : n < index ? "ready" : "";
+    return `<div class="node ${state}"><b>${key}</b>${label}</div>`;
+  };
+  const chain = (...items) => items.join('<div class="arrow" aria-hidden="true">↓</div>');
+  byId("flow").innerHTML = chain(
+    box(0, "_create_execution_plan", lab ? "DuckDB · 重新规划" : "PostgreSQL · 准备计划"),
+    box(1, "wrd_1", "数据流的输出目标"),
+    box(2, "ss_449 → SQL", "结构化 SQL → 文本和参数"),
+    box(3, "rsq_0", "语句 + 客户端"),
+    box(4, "ep_0", "一个任务，没有前置任务")
+  ) + `<div class="paths">
+    <section>
+      <a class="route ${lab ? "" : "chosen"}" href="#0">原测试 · explain()</a>
+      ${chain(box(5,"解释结果","返回计划与语句",!lab), box(6,"SQLGlot","解析、断言后结束",!lab))}
+    </section>
+    <section>
+      <a class="route ${lab ? "chosen" : ""}" href="#7">独立实验 · query()</a>
+      ${chain(box(7,"解释结果","在引擎内部取出计划",lab), box(8,"_execute_dfs","检查前置任务",lab),
+         box(9,"sql_client.query","取回三行数据",lab), box(10,"rsq_0 → result","登记结果",lab),
+         box(11,"result_df","向调用者返回表格",lab))}
+    </section>
+  </div>`;
+}
+byId("prev").onclick = () => location.hash = index - 1;
+byId("next").onclick = () => location.hash = index + 1;
+window.addEventListener("keydown", e => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === "ArrowLeft") byId("prev").click();
+  if (e.key === "ArrowRight") byId("next").click();
+});
+window.addEventListener("hashchange", draw);
+draw();
+</script>
+</html>
