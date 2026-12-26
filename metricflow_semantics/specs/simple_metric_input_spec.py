@@ -60,8 +60,14 @@ class SimpleMetricRecipe:
     # 请求中与此指标时间轴对应的时间项；累计/偏移计算据此决定时间脊连接键与粒度。
     queried_agg_time_dimension_specs: FrozenOrderedSet[TimeDimensionSpec]
 
-    # 允许源侧提前执行的条件，减少进入聚合的行；不能包含会截断累计窗口的条件。
+    # 聚合之前就要应用的过滤条件
     pre_aggregation_filter_specs: Tuple[WhereFilterSpec, ...]
+
+    # Filters intentionally deferred from pre-aggregation application. They are applied after aggregation and after
+    # an optional post-aggregation time-spine join.
+    # 聚合之后才需要过滤的条件
+    deferred_filter_specs: Tuple[WhereFilterSpec, ...]
+
     # 累计指标所需的窗口说明；普通简单指标为 None。
     cumulative_description: Optional[CumulativeDescription]
     # For metrics with a time offset or with `join_to_timespine`, descriptions of how the time-spin join should
@@ -71,10 +77,6 @@ class SimpleMetricRecipe:
     # 聚合后连接时间脊的方案；未配置时为 None。
     after_aggregation_time_spine_join_description: Optional[JoinToTimeSpineDescription]
 
-    # Filters intentionally deferred from pre-aggregation application. They are applied after aggregation and after
-    # an optional post-aggregation time-spine join.
-    # 被刻意延迟的条件；若提前过滤，累计窗口或补齐日期可能被错误截断。
-    deferred_filter_specs: Tuple[WhereFilterSpec, ...]
 
     @cached_property
     def combined_filter_specs(self) -> Sequence[WhereFilterSpec]:

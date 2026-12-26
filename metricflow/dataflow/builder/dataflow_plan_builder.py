@@ -862,7 +862,7 @@ class DataflowPlanBuilder:
 
     def _build_simple_metric_output_node(
         self,
-        metric_spec: MetricSpec,
+        metric_spec: MetricSpec, # 引用了那个指标
         queried_linkable_specs: LinkableSpecSet,
         filter_spec_factory: WhereFilterSpecFactory,
         predicate_pushdown_state: PredicatePushdownState,
